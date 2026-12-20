@@ -1,3 +1,4 @@
+import {width as screenW,height as screenH} from './display.js?v=7'
 import * as T from './vendor.js'
 import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=5'
 import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=2'
@@ -51,6 +52,17 @@ function distantCar(id){
  }
  return new T.Mesh(distantCars.get(id),distantMaterial)
 }
+// Replace materials on the race instance only. The cached livery stays intact.
+const charred=steel('#292628',.14,.84)
+function scorch(root){
+ if(root.userData.burnt)return
+ root.userData.burnt=true
+ root.traverse(o=>{
+  if(!o.isMesh||o.material===shadow)return
+  if(o.material.transparent)o.visible=false
+  else o.material=charred
+ })
+}
 export class View{
  constructor(el){
   this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:true,powerPreference:'high-performance'})
@@ -62,10 +74,10 @@ export class View{
  }
  resize(scale=this.scale??1){
   this.scale=scale
-  let a=innerWidth/innerHeight
+  let a=screenW/screenH
   this.gl.setScissorTest(false);this.cam.aspect=a
-  const ratio=Math.min(this.dpr,Math.sqrt(2350000/(innerWidth*innerHeight)))
-  this.gl.setDrawingBufferSize(innerWidth,innerHeight,ratio*scale)
+  const ratio=Math.min(this.dpr,Math.sqrt(2350000/(screenW*screenH)))
+  this.gl.setDrawingBufferSize(screenW,screenH,ratio*scale)
   this.cam.updateProjectionMatrix()
  }
  preview(id,mode,t){
@@ -83,7 +95,7 @@ export class View{
   if(garage&&!narrow)distance=Math.max(distance,9.7)
   c.fov=30;c.position.set(-Math.sin(theta)*distance,.49+distance*(.184+.022*Math.sin(t*.23)),-Math.cos(theta)*distance)
   c.lookAt(0,.52,-.24)
-  c.setViewOffset(innerWidth,innerHeight,innerWidth*(narrow||garage?0:-.153),innerHeight*(narrow?(garage?.056:.145):(garage?.032:-.012)),innerWidth,innerHeight)
+  c.setViewOffset(screenW,screenH,screenW*(narrow||garage?0:-.153),screenH*(narrow?(garage?.056:.145):(garage?.032:-.012)),screenW,screenH)
   this.gl.render(this.scene,c)
  }
  start(cars){
@@ -96,25 +108,27 @@ export class View{
   })
   this.cam.clearViewOffset()
  }
- render(r,id,pilot,t,shake,side=null){
+ render(r,id,pilot,t,shake,side=null,surge=0){
   let half=side!==null
   this.gl.setScissorTest(half)
-  let w=innerWidth/(half?2:1)
-  this.gl.setViewport((side||0)*w,0,w,innerHeight)
-  if(half)this.gl.setScissor(side*w,0,w,innerHeight)
-  this.cam.aspect=w/innerHeight
+  let w=screenW/(half?2:1)
+  this.gl.setViewport((side||0)*w,0,w,screenH)
+  if(half)this.gl.setScissor(side*w,0,w,screenH)
+  this.cam.aspect=w/screenH
   let p=r.cars.find(a=>a.id===id),s=p.s,x=p.x,angle=Math.atan2(p.vx,Math.max(p.v,19)),c=this.cam
   let f=p.v/94,k=point(s).curve
   this.cars.forEach(({root,near,far,helmet,steering},i)=>{
    let a=r.cars[i],d=diff(a.s,s),own=a===p
    root.visible=a.wreck!=null
-    ? blastAge(a,r.time)<.37&&(own||d>-4&&d<125)
+    ? blastAge(a,r.time)<2.45&&(own||d>-4&&d<125)
     : own||(!a.dnf&&!a.done&&d>-10&&d<400)
    if(!root.visible)return
    place(root,a.s,a.x,.024,Math.atan2(a.vx,Math.max(a.v,19)))
+   const burnt=a.wreck!=null&&blastAge(a,r.time)>.23
+   if(burnt)scorch(root)
    far.visible=d>46;near.visible=!far.visible
    if(far.visible)return
-   helmet.visible=!(pilot&&own)
+   helmet.visible=!burnt&&!(pilot&&own)
    steering.visible=!!(pilot&&own)
    steering.rotation.z=-a.steer*.41
    near.userData.wheels.forEach(w=>{if(w.name==='front')w.rotation.y=-a.steer*.238;w.children[0].rotation.x=-a.s/.39})
@@ -123,7 +137,7 @@ export class View{
   let cam=point(s-range,x-angle*range*.43),aim=point(s+(pilot?17:16),x+angle*(pilot?8:3))
   let j=shake*.15+(p.off?.036:0)+f*.005
   c.position.set(cam.x,cam.y+(pilot?1.028:3.12+f*.25)+j*Math.sin(t*170),cam.z)
-  c.fov=(pilot?74:56)+f*9+Math.max(0,1.44-c.aspect)*19
+  c.fov=(pilot?74:56)+f*9+surge*(pilot?1.1:1.8)+Math.max(0,1.44-c.aspect)*19
   c.lookAt(aim.x,aim.y+(pilot?-1.18:-.54),aim.z)
   c.rotateZ(clamp(k*p.v*p.v*.00084,-.044,.044)+j*Math.sin(t*82)*.3)
   c.updateProjectionMatrix()
@@ -136,9 +150,9 @@ export class View{
    if(!a.hit&&a.damage<50)continue
    const e=point(a.s-1.78,a.x),pos=vec(e.x,e.y+.61,e.z).applyMatrix4(c.matrixWorldInverse)
    if(pos.z>-.8)continue
-   const k=innerHeight*c.projectionMatrix.elements[5]/(-2*pos.z)
+   const k=screenH*c.projectionMatrix.elements[5]/(-2*pos.z)
    pos.applyMatrix4(c.projectionMatrix)
-   this.anchors.push({p:a,x:(1+pos.x)*w/2,y:(1-pos.y)*innerHeight/2,k,pilot:pilot&&p===a})
+   this.anchors.push({p:a,x:(1+pos.x)*w/2,y:(1-pos.y)*screenH/2,k,pilot:pilot&&p===a})
   }
  }
 }

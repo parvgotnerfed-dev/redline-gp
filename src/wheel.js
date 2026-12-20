@@ -1,7 +1,7 @@
 // Turn relative to the contact point so grabbing anywhere on the rim is neutral.
 const lock=Math.PI/2
 export class Wheel{
- constructor(el){
+ constructor(el,rotated=()=>false){
   this.el=el
   this.reset()
   el.onpointerdown=e=>{
@@ -16,6 +16,7 @@ export class Wheel{
    this.x=e.clientX-this.cx
    this.y=e.clientY-this.cy
    // A drag starting on the hub works like a horizontal slider.
+   this.rotated=rotated()
    this.slide=Math.hypot(this.x,this.y)<this.radius*.48
    el.classList.add('held')
   }
@@ -23,7 +24,7 @@ export class Wheel{
    if(e.pointerId!==this.id)return
    const x=e.clientX-this.cx,y=e.clientY-this.cy
    let delta
-   if(this.slide)delta=(x-this.x)/this.radius*lock
+   if(this.slide)delta=(this.rotated?y-this.y:x-this.x)/this.radius*lock
    else{
     // Signed shortest arc, including across the -pi / pi boundary.
     const nearHub=Math.min(Math.hypot(x,y),Math.hypot(this.x,this.y))<this.radius*.25

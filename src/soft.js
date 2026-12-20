@@ -1,3 +1,4 @@
+import {width as screenW,height as screenH} from './display.js?v=7'
 // When WebGL2 is unavailable, rasterise the same car meshes into reusable CPU buffers.
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
@@ -64,6 +65,17 @@ export function paintCar(id,angle,rear=false,scale=1){
  g.putImageData(image,0,0);return c
 }
 const cars=new Map()
+let wreck
+function scorchedSprite(){
+ if(!wreck){
+  const src=sprite(0)
+  wreck=canvas(src.width,src.height)
+  const g=wreck.getContext('2d')
+  g.drawImage(src,0,0)
+  g.globalCompositeOperation='source-atop';g.fillStyle='#1b1819cd';g.fillRect(0,0,src.width,src.height)
+ }
+ return wreck
+}
 function sprite(id){
  if(!cars.has(id))cars.set(id,paintCar(id,PI,true))
  return cars.get(id)
@@ -73,7 +85,7 @@ function ellipse(g,x,y,rx,ry,color){
 }
 export class Soft{
  constructor(el){this.el=el;this.ctx=el.getContext('2d');this.drag=0;this.resize()}
- resize(scale=this.scale??1){this.scale=scale;let f=scale*Math.min(1.5,devicePixelRatio,Math.sqrt(1750000/(innerWidth*innerHeight)));this.el.width=innerWidth*f;this.el.height=innerHeight*f;this.key=null}
+ resize(scale=this.scale??1){this.scale=scale;let f=scale*Math.min(1.5,devicePixelRatio,Math.sqrt(1750000/(screenW*screenH)));this.el.width=screenW*f;this.el.height=screenH*f;this.key=null}
  preview(id,mode){
   let angle=1.04+Math.round(this.drag*50)/50,key=[id,mode,angle].join()
   if(this.key===key)return
@@ -93,7 +105,7 @@ export class Soft{
   g.drawImage(img,x-w/2,y-h/2,w,h)
  }
  start(cars){this.key=null;for(let p of cars)sprite(p.paint)}
- render(r,id,pilot,t,shake,side=null){
+ render(r,id,pilot,t,shake,side=null,surge=0){
   if(side!==null){
    const w=this.el.width/2,h=this.el.height
    this.ctx.save();this.ctx.translate(side*w,0);this.ctx.beginPath();this.ctx.rect(0,0,w,h);this.ctx.clip()
@@ -102,7 +114,7 @@ export class Soft{
   let distance=pilot?.3:7.8,cam=point(p.s-distance,p.x),look=point(p.s+14,p.x+p.vx*.08)
   let yaw=Math.atan2(look.x-cam.x,cam.z-look.z),cs=Math.cos(yaw),sn=Math.sin(yaw)
   let base=H*(pilot?.46:.382)+H*shake*.014*Math.sin(t*60),height=pilot?1.18:3.29
-  let focal=Math.min(H*.91,W*.84)*(1.05-p.v*.00135)
+  let focal=Math.min(H*.91,W*.84)*(1.05-p.v*.00135-surge*.028)
   let horizon=base+cam.grade*focal
   const project=(s,x=0,h=0)=>{
    let a=point(s,x),dx=a.x-cam.x,dz=a.z-cam.z,d=dx*sn-dz*cs
@@ -129,11 +141,12 @@ export class Soft{
   this.anchors=[]
   const rivals=r.cars.filter(a=>a!==p&&(!a.dnf||blastAge(a,r.time)<2.45)&&!a.done).map(a=>({a,d:diff(a.s,p.s)+distance})).filter(a=>a.d>1.7&&a.d<330)
   const vehicle=(a,x,y,w)=>{
-   const factor=innerHeight/H
+   const factor=screenH/H
    this.anchors.push({p:a,x:x*factor,y:(y-w*.195)*factor,k:w*.21*factor,pilot:false})
-   if(a.wreck!=null&&blastAge(a,r.time)>.37)return
+   const burnt=a.wreck!=null&&blastAge(a,r.time)>.23
+   if(burnt&&blastAge(a,r.time)>=2.45)return
    ellipse(g,x,y-w*.032,w*.29,w*.059,'#0b0b18b0')
-   g.drawImage(sprite(a.paint),x-w*.5,y-w*.68,w,w*.756)
+   g.drawImage(burnt?scorchedSprite():sprite(a.paint),x-w*.5,y-w*.68,w,w*.756)
   }
   for(let i=88;i>=-1;i--){
    let start=p.s-distance+1.25,offset=4-((start%4+4)%4),d=i*4+1.25+offset,s=start+i*4+offset,b=s+4
@@ -182,7 +195,7 @@ export class Soft{
    }
   }
   if(!pilot){
-   let w=Math.min(H*.57,W*.77)
+   let w=Math.min(H*.57,W*.77)*(1-surge*.024)
    vehicle(p,W*.5,H*.846,w)
   }else cockpit(g,W,H,p)
   if(side!==null)g.restore()

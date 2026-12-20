@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,ai} from './sim.js'
 import {Wheel} from './wheel.js'
+import {Throttle} from './throttle.js'
 
 test('track closes and lateral offsets stay perpendicular',()=>{
  assert.deepEqual(point(0),point(L))
@@ -131,4 +132,27 @@ test('hub drag ignores the pedal pointer and resets on release or lost capture',
  assert.equal(wheel.turn,-1)
  el.onlostpointercapture({pointerId:1})
  assert.equal(wheel.turn,0)
+})
+
+test('rapid reapplication of power after braking gives a short, bounded cue',()=>{
+ const t=new Throttle(),p={v:39},brake={brake:true},gas={gas:true}
+ assert.equal(t.update(.2,p,gas),0)
+ t.update(.2,p,brake)
+ const rise=t.update(.08,p,gas),peak=t.update(.19,p,gas)
+ assert.ok(rise>0&&peak>rise&&peak<=1)
+ assert.ok(t.update(.2,p,gas)<peak)
+ t.update(.2,p,gas)
+ assert.equal(t.update(.2,p,gas),0)
+ assert.deepEqual(p,{v:39})
+})
+test('coasting, a brake tap, and impacts suppress the throttle cue',()=>{
+ const t=new Throttle(),p={v:55},brake={brake:true},gas={gas:true}
+ t.update(.05,p,brake)
+ assert.equal(t.update(.1,p,gas),0)
+ t.update(.2,p,brake)
+ t.update(.25,p,{})
+ t.update(.25,p,{})
+ assert.equal(t.update(.1,p,gas),0)
+ t.update(.2,p,brake)
+ assert.equal(t.update(.1,{...p,hit:.2},gas),0)
 })

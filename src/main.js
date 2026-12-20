@@ -1,13 +1,17 @@
-import {Soft} from './soft.js?v=6'
-import {View} from './world.js?v=6'
-import {Wheel} from './wheel.js?v=6'
+import {mobile,layout,rotated,immersive} from './display.js?v=7'
+import {Throttle} from './throttle.js?v=7'
+import {Soft} from './soft.js?v=7'
+import {View} from './world.js?v=7'
+import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=2'
 import {blastAge,driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=5'
-import {tone,engine,hit,unlock,explosion} from './audio.js?v=5'
-import {Effects} from './effects.js?v=5'
+import {tone,engine,hit,unlock,explosion} from './audio.js?v=7'
+import {Effects} from './effects.js?v=7'
 import {Room,code} from './net.js?v=5'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
+ wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+ arrows:'M8 6l-6 6 6 6M16 6l6 6-6 6',
  sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 4q8 8 0 16',
  mute:'M11 4 5 9H2v6h3l6 5z M16 10l5 5m0-5-5 5',
  settings:'M9.4 3 10 1.9h4l.6 2.3 2.1 1.2 2.4-.6 2.1 3.6-1.8 1.7v3.7l1.8 1.7-2.1 3.6-2.4-.6-2.1 1.2L14 22h-4l-.6-2.3-2.1-1.2-2.4.6-2.1-3.6 1.8-1.7v-3.7L2.8 8.4l2.1-3.6 2.4.6 2.1-1.2z M15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 0 0 7 0',
@@ -26,6 +30,8 @@ const clean=s=>String(s??'').normalize().replace(/[^\p{L}\p{N} _.\-]/gu,'').trim
 const format=t=>{let v=Math.max(0,Math.round(t*1000));return Math.floor(v/60000)+':'+String(Math.floor(v/1000)%60).padStart(2,'0')+'.'+String(v%1000).padStart(3,'0')}
 let profile={name:'Driver',pts:0,paint:0,owned:[0,1],cam:0,wheel:false,audio:true,haptic:true,laps:3,difficulty:1,best:0}
 try{Object.assign(profile,JSON.parse(localStorage.getItem('rgp-v1')||'{}'))}catch{}
+// Older saves wrote the default false even when steering was never selected.
+if(mobile&&!profile.steeringChosen)profile.wheel=true
 profile.name=clean(profile.name)
 let view
 try{const canvas=$('screen')
@@ -35,10 +41,17 @@ try{const canvas=$('screen')
 let split=false
 const effects=new Effects($('effects')),exploded=new Set()
 let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,guestState=null,onlineAt=0,hostReady=false
-const keys=new Set(),pointer=new Map(),wheel=new Wheel($('wheel'))
+const keys=new Set(),pointer=new Map(),wheel=new Wheel($('wheel'),()=>rotated)
+const throttle=[new Throttle(),new Throttle()],reduceMotion=matchMedia('(prefers-reduced-motion:reduce)')
 const coarse=matchMedia('(any-pointer:coarse)')
 function syncSteering(){
  hud.classList.toggle('wheel',profile.wheel&&!split)
+ hud.classList.toggle('manual',!!profile.steeringChosen&&!split)
+ const b=$('steerSwitch')
+ b.hidden=split
+ b.innerHTML=icon(profile.wheel?'arrows':'wheel')
+ b.title=profile.wheel?'Use arrows':'Use steering wheel'
+ b.setAttribute('aria-label',b.title)
 }
 function notify(str){$('notice').textContent=str;$('notice').className='show';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').className='',2800)}
 function save(){
@@ -72,7 +85,7 @@ function garage(){
   profile.paint=preview;save();garage();notify(name+' equipped')
  })
 }
-function clearKeys(){wheel.reset();keys.clear();pointer.clear();document.querySelectorAll('.pressed').forEach(b=>b.classList.remove('pressed'))}
+function clearKeys(){throttle.forEach(t=>t.reset());wheel.reset();keys.clear();pointer.clear();document.querySelectorAll('.pressed').forEach(b=>b.classList.remove('pressed'))}
 function close(){overlay.hidden=true;overlay.innerHTML='';paused=false;last=performance.now();clearKeys()}
 function panel(tag,title,body,onClose=close,cls=''){
  overlay.hidden=false;overlay.innerHTML='<section role="dialog" aria-label="'+title+'" class="panel '+cls+'">'+(onClose?'<button class="icon close" id="close" aria-label="Close">'+icon('x')+'</button>':'')+'<div class="tag">'+tag+'</div><h1>'+title+'</h1>'+body+'</section>'
@@ -82,10 +95,11 @@ function panel(tag,title,body,onClose=close,cls=''){
 function pair(key,title,opts,values=opts.map((_,i)=>i)){
  return '<div class="label">'+title+'</div><div class="pair" data-pair="'+key+'">'+opts.map((n,i)=>'<button data-val="'+values[i]+'" class="'+(+profile[key]===values[i]?'on':'')+'">'+n+'</button>').join('')+'</div>'
 }
-const steering=()=>pair('wheel','Steering',['Arrows','Steering wheel'])
+const steering=()=>pair('wheel','Steering',[icon('wheel')+' Steering wheel',icon('arrows')+' Arrows'],[1,0])
 function bindPairs(){
  overlay.querySelectorAll('[data-pair]').forEach(row=>row.querySelectorAll('button').forEach(b=>b.onclick=()=>{
   let k=row.dataset.pair,v=+b.dataset.val;profile[k]=typeof profile[k]==='boolean'?!!v:v
+  if(k==='wheel')profile.steeringChosen=true
   row.querySelectorAll('button').forEach(a=>a.classList.toggle('on',a===b));save();unlock(profile.audio)
   if(k==='wheel')syncSteering()
   if(k==='laps'&&$('distance'))$('distance').textContent=distance()
@@ -96,14 +110,14 @@ function settings(){
  if(race){paused=!room;engine(null,false)}
  panel(race?'Race control':'Preferences',race?(room?'Race is live':'Paused'):'Settings',
  (!race?'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">':'')+
- '<div class="preferences">'+[pair('cam','Camera',['Chase','Cockpit']),split?'':steering(),pair('audio','Audio',['Off','On']),pair('haptic','Touch vibration',['Off','On'])].filter(Boolean).map(row=>'<div>'+row+'</div>').join('')+'</div>'+
+ '<div class="preferences">'+[split?'':steering(),pair('cam','Camera',['Chase','Cockpit']),pair('audio','Audio',['Off','On']),pair('haptic','Touch vibration',['Off','On'])].filter(Boolean).map(row=>'<div>'+row+'</div>').join('')+'</div>'+
  (split?'':'<p class="muted">Turn the rim or drag the centre left or right. Release to straighten.</p>')+
  '<p class="muted">WASD or arrows to drive · Space to brake · C for camera · Esc for menu</p>'+
  (race?'':'<p class="muted">V8 audio by <a target="_blank" rel="noopener" href="https://freesound.org/people/LG/sounds/77914/">LG</a> · edited loop · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>')+
  '<div class="actions">'+(race?btn('quit','Retire','secondary'):'')+btn('apply',race?'Resume':'Save')+'</div>',close,race?'pausePanel':'settingsPanel')
  if(!race)$('name').value=profile.name
  bindPairs()
- click('apply',()=>{if(!race){profile.name=clean($('name').value);save();mode==='home'?home():garage()}close()})
+ click('apply',()=>{if(race)immersive();if(!race){profile.name=clean($('name').value);save();mode==='home'?home():garage()}close()})
  if(race)click('quit',()=>panel('Race control','Retire from race?',(room?.host?'<p>Leaving will end the race for everyone.</p>':'<p>Your result will be a DNF.</p>')+'<div class="actions">'+btn('stay','Resume','secondary')+btn('leave','Retire')+'</div>',close)) 
 }
 overlay.addEventListener('click',e=>{if(e.target.id==='stay')close();if(e.target.id==='leave')exit()})
@@ -111,7 +125,8 @@ const lapLabel=n=>n+(n===1?' lap':' laps')
 const distance=()=>lapLabel(profile.laps)+' · '+(L*profile.laps/1000).toFixed(2)+' km'
 const lengths=()=>pair('laps','Race distance',['1 lap','3 laps','5 laps','8 laps'],[1,3,5,8])
 function solo(){
- panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+pair('difficulty','AI pace',['Rookie','Pro','Elite'])+lengths()+steering()+'</div><p class="muted">Brake before turns and follow the yellow arrows. Hard hits damage your car. At 0% condition you retire.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
+ immersive()
+ panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+steering()+pair('difficulty','AI pace',['Rookie','Pro','Elite'])+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. Hard hits damage your car. At 0% condition you retire.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
  drawMap($('layout'));bindPairs()
  click('go',()=>{
   let cars=[driver('you',profile.name,profile.paint,0)]
@@ -120,13 +135,14 @@ function solo(){
  })
 }
 function friends(key=''){
- panel('Multiplayer','Race with friends','<p>2–6 drivers · The host sets the distance.</p><label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+lengths()+steering()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
+ if(key instanceof Event)immersive()
+ panel('Multiplayer','Race with friends','<p>2–6 drivers · The host sets the distance.</p><label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
  bindPairs()
  function join(host){
   let k=host?code():$('code').value.trim().toUpperCase()
   if(!/^[A-Z0-9]{5}$/.test(k))return notify('Enter a five-character room code.')
-  profile.name=clean($('name').value);save();home()
+  immersive();profile.name=clean($('name').value);save();home()
   panel('Multiplayer','Connecting…','<p id="joining">Opening a connection to the grid.</p>',exit)
   players=[];hostReady=false
   waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),30000)
@@ -247,6 +263,7 @@ function adaptResolution(dt){
  }
 }
 function start(race){
+ if(!room||room.host)immersive()
  syncSteering();nextMap=sampleTime=sampleFrames=fastWindows=0
  r=race;inputs={};guestState=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
  bank=0;light=-1;stamp=0;finishTimer=0;onlineAt=performance.now()
@@ -275,8 +292,8 @@ function label(id,value){
  if(el.textContent!==String(value))el.textContent=value
 }
 function condition(a){
- const left=100-a.damage,color=left<=24?'#ff6053':left<=50?'#ffcb60':'#67ebd8'
- return '<div class="condition" style="--left:'+left+'%;--health:'+color+'"><span>CAR '+left+'%</span><i></i></div>'
+ const color=a.damage>=76?'#ff625b':a.damage>=50?'#ffcb60':'#e1e9f4'
+ return '<div class="condition" style="--damage:'+a.damage+'%;--health:'+color+'"><span>Damage</span><b>'+a.damage+'%</b></div>'
 }
 function splitInfo(a,i,order){
  let el=$('local'+i),speed=Math.round(a.v*3.6),alert=''
@@ -296,7 +313,8 @@ function showRace(now){
  function camera(p,side){
   let age=blastAge(p,r.time),burn=p.wreck!=null
   let shake=burn?Math.max(0,1.3-age*2.2):p.hit
-  view.render(r,p.id,!burn&&profile.cam,now/1000,shake,side)
+  const surge=reduceMotion.matches||(!split&&p!==local())?0:throttle[side??0].value
+  view.render(r,p.id,!burn&&profile.cam,now/1000,shake,side,surge)
   if(active)effects.viewport(r,side,view.anchors||[])
  }
  if(split){
@@ -366,7 +384,9 @@ function advance(dt,now){
   if(count===6){tone(970,.48);signal('GO!',750);buzz(65)}else tone(494,.16)
  }
  let near=Math.min(...r.cars.filter(a=>a!==p&&!a.done&&!a.dnf).map(a=>Math.abs(diff(a.s,p.s))))
- let {gear,rev}=engine(p.done||p.dnf?null:p,u.gas&&!u.brake,near)
+ const surge=throttle[0].update(dt,r.time>0?p:null,u)
+ if(split)throttle[1].update(dt,r.time>0?r.cars[1]:null,inputs.second)
+ let {gear,rev}=engine(p.done||p.dnf?null:p,u.gas&&!u.brake,near,surge)
  for(let car of r.cars){
   if(car.wreck==null||exploded.has(car.id))continue
   exploded.add(car.id)
@@ -389,8 +409,8 @@ function advance(dt,now){
  if(split)return showRace(now)
  $('edge').style.opacity=Math.max(0,p.hit-.1)
  label('pos',p.dnf?'OUT':order.indexOf(p)+1);label('field',' / '+order.length)
- if($('condition').dataset.remaining!==String(p.damage)){
-  $('condition').innerHTML=condition(p);$('condition').dataset.remaining=String(p.damage)
+ if($('condition').dataset.damage!==String(p.damage)){
+  $('condition').innerHTML=condition(p);$('condition').dataset.damage=String(p.damage)
  }
  label('speed',Math.round(p.v*3.6));label('gear',gear)
  $('leds').style.setProperty('--cut',100-rev*100+'%')
@@ -432,7 +452,7 @@ function results(){
  save()
  let fastest=Math.min(...r.cars.flatMap(a=>a.laps))
  panel('Porto Azzurro · '+lapLabel(r.laps),split?(win?clean(order[0].name)+' wins!':'No finishers'):win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
- (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+(p.wreck!=null?'DNF · Car destroyed':p.crashes+' impacts · Car '+(100-p.damage)+'%')+'</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
+ (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+(p.wreck!=null?'DNF · Car destroyed':p.crashes+' impacts · Damage '+p.damage+'%')+'</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
  order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile.best?format(profile.best):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room?'New room':'Race again')+'</div>',null,'finish '+(win?'win':''))
  click('again',()=>{let multi=!!room||split;exit();multi?friends():solo()});click('back',exit)
  if(win){
@@ -445,6 +465,9 @@ function results(){
 }
 function toggleCam(){profile.cam=1-profile.cam;save();notify(profile.cam?'Cockpit camera':'Chase camera')}
 click('home',home);click('bank',garage);click('settings',settings);click('pause',settings);click('view',toggleCam)
+click('steerSwitch',()=>{
+ clearKeys();profile.wheel=!profile.wheel;profile.steeringChosen=true;syncSteering();save()
+})
 click('sound',()=>{profile.audio=!profile.audio;unlock(profile.audio);save()})
 for(let [id,k] of [['sound','sound'],['settings','settings'],['pause','pause'],['view','cam']])$(id).innerHTML=icon(k)
 document.querySelectorAll('#touch button').forEach(b=>{
@@ -454,8 +477,8 @@ document.querySelectorAll('#touch button').forEach(b=>{
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{pointer.delete(e.pointerId);b.classList.remove('pressed')}
 })
 let dragX=null
-$('screen').onpointerdown=e=>{if(mode==='garage'||mode==='home'){dragX=e.clientX;$('screen').setPointerCapture(e.pointerId)}}
-$('screen').onpointermove=e=>{if(dragX!==null){view.drag+=(e.clientX-dragX)*.009;dragX=e.clientX}}
+$('screen').onpointerdown=e=>{if(mode==='garage'||mode==='home'){dragX=rotated?e.clientY:e.clientX;$('screen').setPointerCapture(e.pointerId)}}
+$('screen').onpointermove=e=>{if(dragX!==null){view.drag+=((rotated?e.clientY:e.clientX)-dragX)*.009;dragX=rotated?e.clientY:e.clientX}}
 $('screen').onlostpointercapture=()=>dragX=null
 addEventListener('pointerdown',e=>{if(e.target.closest('button')&&!e.target.closest('#touch')){unlock(profile.audio);tone(660,.065,0,.055);buzz(9)}},{capture:true})
 addEventListener('keydown',e=>{
@@ -467,7 +490,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',clearKeys)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='race'&&!room&&overlay.hidden)settings();clearKeys()})
-addEventListener('resize',()=>{clearKeys();view.resize();lastFrame=0;if(paused&&r)showRace(performance.now())})
+addEventListener('resize',()=>{layout();clearKeys();view.resize();lastFrame=0;if(paused&&r)showRace(performance.now())})
 addEventListener('contextmenu',e=>{if(mode==='race')e.preventDefault()})
 function loop(now){
  requestAnimationFrame(loop)

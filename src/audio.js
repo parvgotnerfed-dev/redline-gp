@@ -35,15 +35,15 @@ export function hit(){
  if(!ctx)return
  let a=loop(noise,.85,1,920);a.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.37);a.node.stop(ctx.currentTime+.4);tone(58,.57,0,.44,'triangle')
 }
-export function engine(p,gas,nearest=100){
+export function engine(p,gas,nearest=100,surge=0){
  let speed=(p?.v||0)*3.6,threshold=[0,87,124,160,199,236,273,307,340],gear=1
  while(gear<8&&speed>threshold[gear])gear++
  const rev=gear===1?.29+.71*speed/87:.74+.26*(speed-threshold[gear-1])/(threshold[gear]-threshold[gear-1])
  if(ctx&&layers.length){
   const set=(a,v,s=.047)=>a.setTargetAtTime(v,ctx.currentTime,s)
   layers.forEach(({node,gain},i)=>{
-   set(node.playbackRate,Math.max(.21,(rev*1.32+(gas?.045:0))*(i?.501:1)),.035)
-   set(gain,p?(i?.75:.59)*(gas?1:.55):0)
+   set(node.playbackRate,Math.max(.21,(rev*1.32+(gas?.045:0)+surge*.057)*(i?.501:1)),.035)
+   set(gain,p?(i?.75:.59)*(gas?1:.55)*(1+surge*(i?.23:.12)):0)
   })
   set(other.gain,p?Math.max(0,.29-nearest*.012):0)
   set(other.node.playbackRate,.85+rev*.32)
