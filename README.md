@@ -10,6 +10,10 @@ Use W or Up to accelerate, S / Down / Space to brake, and A / D or Left / Right 
 
 Press C to switch between the chase camera and cockpit. Esc opens the race menu. Touch controls work simultaneously with both thumbs. Landscape provides the widest view. Haptics depend on browser support.
 
+Choose **Arrows** or **Steering wheel** before a Grand Prix or online race, in Settings, or in the race menu. The choice is saved on this device. Turn the rim with your left thumb or slide the hub sideways. A quarter turn gives full lock. Release to centre the wheel. Use your right thumb for gas or brake. Keyboard controls stay active, and local split-screen uses the keyboard.
+
+If frame rate stays low, the game temporarily reduces the resolution of the track and cars. Instruments and touch controls stay sharp. The game restores resolution as performance recovers.
+
 ## Damage and retirement
 
 Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.

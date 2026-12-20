@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,ai} from './sim.js'
+import {Wheel} from './wheel.js'
 
 test('track closes and lateral offsets stay perpendicular',()=>{
  assert.deepEqual(point(0),point(L))
@@ -92,4 +93,42 @@ test('a car hit from behind takes no damage',()=>{
  Object.assign(a,{s:20,x:0,v:80});Object.assign(b,{s:25,x:0,v:14})
  tick({cars:[a,b],time:2,laps:1},{})
  assert.ok(a.damage>0);assert.equal(b.damage,0)
+})
+
+function wheelFixture(){
+ const el={
+  classList:{add(){},remove(){}},firstElementChild:{style:{}},
+  getBoundingClientRect:()=>({left:10,top:20,width:200}),setPointerCapture(){}
+ }
+ const wheel=new Wheel(el)
+ const send=(type,x,y,pointerId=1)=>el['onpointer'+type]({pointerId,button:0,clientX:110+x,clientY:120+y,preventDefault(){}})
+ return {el,wheel,send}
+}
+test('rim follows partial turns across the angle seam and releases on cancellation',()=>{
+ const {wheel,send}=wheelFixture()
+ send('down',-90,0)
+ send('move',-63,-63)
+ assert.ok(wheel.turn>.45&&wheel.turn<.51)
+ send('move',0,-90)
+ assert.equal(wheel.turn,1)
+ send('move',-90,0)
+ send('move',0,90)
+ assert.equal(wheel.turn,-1)
+ send('cancel')
+ assert.equal(wheel.turn,0)
+})
+test('hub drag ignores the pedal pointer and resets on release or lost capture',()=>{
+ const {wheel,send,el}=wheelFixture()
+ send('down',0,0)
+ send('down',60,0,2)
+ send('move',50,0)
+ send('up',0,0,2)
+ assert.ok(wheel.turn>.45&&wheel.turn<.51)
+ send('up',50,0)
+ assert.equal(wheel.turn,0)
+ send('down',0,0)
+ send('move',-140,0)
+ assert.equal(wheel.turn,-1)
+ el.onlostpointercapture({pointerId:1})
+ assert.equal(wheel.turn,0)
 })

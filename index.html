@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090a10">
 <title>Redline GP • Formula Racing</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 42'%3E%3Cpath fill='%23ff223c' d='M0 34 16 8h26L26 34h-9l11-18h-7L10 34Z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="studio"><div class="ceiling"></div><div class="wall"></div><div class="rays"></div><strong id="numeral">07</strong><div class="floor"></div></div>
@@ -23,10 +23,33 @@
 <canvas id="map" width="422" height="380"></canvas><div id="advice"></div>
 <div id="lights"></div><div id="signal"></div>
 <div id="dial"><div id="leds"></div><b id="speed">0</b><small>KM/H</small><strong id="gear">1</strong><div id="condition"></div></div>
-<div id="touch"><div><button data-key="ArrowLeft" aria-label="Left"></button><button data-key="ArrowRight" aria-label="Right"></button></div><div><button data-key="ArrowDown">BRAKE</button><button data-key="ArrowUp">GAS</button></div></div>
+<div id="touch">
+<div id="wheel" aria-label="Steering wheel" role="group">
+ <svg viewBox="0 0 160 160" aria-hidden="true">
+  <defs>
+   <linearGradient id="spokes" x2="0" y2="1">
+    <stop stop-color="#f0f5ff"/><stop offset=".42" stop-color="#8994aa"/><stop offset="1" stop-color="#454f64"/>
+   </linearGradient>
+   <linearGradient id="leather" x2="0" y2="1">
+    <stop stop-color="#374359"/><stop offset=".45" stop-color="#121725"/><stop offset="1" stop-color="#20283b"/>
+   </linearGradient>
+  </defs>
+  <circle cx="80" cy="80" r="68" stroke="#050813" stroke-width="23" fill="#07102136"/>
+  <path d="M11 65 63 70H97L149 65V83L105 91Q95 92 92 108L89 150H71L68 108Q65 92 55 91L11 83Z" fill="url(#spokes)" stroke="#101625" stroke-width="3"/>
+  <path d="M18 73 47 78M142 73 113 78M80 111V143" stroke="#283048" stroke-width="6"/>
+  <circle cx="80" cy="80" r="68" stroke="url(#leather)" stroke-width="18"/>
+  <circle cx="80" cy="80" r="78" stroke="#e8f2ff" stroke-width="2" opacity=".75"/>
+  <circle cx="80" cy="80" r="60" stroke="#cbd9f0" stroke-dasharray="2 4" stroke-width="1.5" opacity=".64"/>
+  <path d="M72 12Q80 11 88 12" stroke="#ff263e" stroke-width="19" stroke-linecap="butt"/>
+  <circle cx="80" cy="80" r="25" fill="#111829" stroke="#090d16" stroke-width="4"/>
+  <circle cx="80" cy="80" r="22" stroke="#586278" stroke-width="1"/>
+  <path transform="translate(63 71) scale(.46)" fill="#ff304b" d="M0 38 19 3H8L6 8h7L0 31Zm8 0L27 3h39q12 0 6 11l-5 8q-3 5-12 5l7 11H44L34 18h20l3-5H36L23 38Z"/>
+ </svg>
+</div>
+<div id="arrows"><button data-key="ArrowLeft" aria-label="Left"></button><button data-key="ArrowRight" aria-label="Right"></button></div><div><button data-key="ArrowDown">BRAKE</button><button data-key="ArrowUp">GAS</button></div></div>
 <div class="splitHUD" id="local0"></div><div class="splitHUD" id="local1"></div><div id="edge"></div>
 </section>
 <div id="overlay" hidden></div><div id="notice" role="status"></div>
-<script type="module" src="src/main.js?v=5"></script>
+<script type="module" src="src/main.js?v=6"></script>
 </body>
 </html>

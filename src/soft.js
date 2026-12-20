@@ -73,7 +73,7 @@ function ellipse(g,x,y,rx,ry,color){
 }
 export class Soft{
  constructor(el){this.el=el;this.ctx=el.getContext('2d');this.drag=0;this.resize()}
- resize(){let f=Math.min(1.5,devicePixelRatio,Math.sqrt(1750000/(innerWidth*innerHeight)));this.el.width=innerWidth*f;this.el.height=innerHeight*f;this.key=null}
+ resize(scale=this.scale??1){this.scale=scale;let f=scale*Math.min(1.5,devicePixelRatio,Math.sqrt(1750000/(innerWidth*innerHeight)));this.el.width=innerWidth*f;this.el.height=innerHeight*f;this.key=null}
  preview(id,mode){
   let angle=1.04+Math.round(this.drag*50)/50,key=[id,mode,angle].join()
   if(this.key===key)return

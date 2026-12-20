@@ -18,6 +18,39 @@ function place(o,s,x,h=0,angle=0){
 function drop(g,w,d,y=.014){
  let o=mesh(g,new T.PlaneGeometry(w,d),shadow,0,y,0);o.rotation.x=-pi/2
 }
+// Beyond the close racing pack a car is only a few dozen pixels wide.
+// Batch its silhouette and livery into one mesh per paint, shared across races.
+const distantCars=new Map(),distantMaterial=new T.MeshLambertMaterial({vertexColors:true})
+function distantCar(id){
+ if(!distantCars.has(id)){
+  const [,,body,accent,trim]=paints[id],parts=[],tyre='#151622'
+  function part(geo,color,x,y,z){
+   const c=new T.Color(color),colors=[]
+   for(let i=0;i<geo.attributes.position.count;i++)colors.push(c.r,c.g,c.b)
+   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+   parts.push(geo.translate(x,y,z))
+  }
+  function block(color,x,y,z,w,h,d){part(new T.BoxGeometry(w,h,d),color,x,y,z)}
+  block(body,0,.32,.1,.63,.46,4.6)
+  block(body,0,.35,.3,1.64,.42,2.27)
+  block(trim,0,.15,1.96,1.42,.26,.73)
+  block(body,0,.74,.96,.51,.68,1.18)
+  block(accent,0,.87,0,.36,.3,.35)
+  block(body,0,.16,-2.56,2.1,.19,.53)
+  block(trim,0,.93,2.36,1.84,.34,.18)
+  block(accent,0,1.1,2.36,1.86,.035,.22)
+  block('#ff1e0a',0,.34,2.36,.13,.15,.03)
+  for(let side of [-1,1]){
+   block(body,side*.91,.83,2.27,.06,.6,.59)
+   for(let z of [-1.81,1.785]){
+    const w=z>0?.46:.36
+    part(new T.CylinderGeometry(.39,.39,w,12).rotateZ(pi/2),tyre,side*(1.09-w/2),.39,z)
+   }
+  }
+  distantCars.set(id,T.mergeGeometries(parts))
+ }
+ return new T.Mesh(distantCars.get(id),distantMaterial)
+}
 export class View{
  constructor(el){
   this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:true,powerPreference:'high-performance'})
@@ -27,10 +60,12 @@ export class View{
   this.drag=0;this.id=-1;this.dpr=Math.min(devicePixelRatio,1.65)
   this.resize()
  }
- resize(){
+ resize(scale=this.scale??1){
+  this.scale=scale
   let a=innerWidth/innerHeight
-  this.gl.setScissorTest(false);this.gl.setViewport(0,0,innerWidth,innerHeight);this.cam.aspect=a;this.gl.setPixelRatio(Math.min(this.dpr,Math.sqrt(2350000/(innerWidth*innerHeight))))
-  this.gl.setSize(innerWidth,innerHeight,false)
+  this.gl.setScissorTest(false);this.cam.aspect=a
+  const ratio=Math.min(this.dpr,Math.sqrt(2350000/(innerWidth*innerHeight)))
+  this.gl.setDrawingBufferSize(innerWidth,innerHeight,ratio*scale)
   this.cam.updateProjectionMatrix()
  }
  preview(id,mode,t){
@@ -53,9 +88,11 @@ export class View{
  }
  start(cars){
   if(!this.world)this.world=createWorld()
-  if(this.cars)this.cars.forEach(o=>o.removeFromParent())
+  if(this.cars)this.cars.forEach(({root})=>root.removeFromParent())
   this.cars=cars.map(p=>{
-   let o=car(p.paint,true);drop(o,3.72,7.45,.03);this.world.add(o);return o
+   const root=new T.Group(),near=car(p.paint,true),far=distantCar(p.paint)
+   root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
+   return {root,near,far,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
   })
   this.cam.clearViewOffset()
  }
@@ -68,16 +105,19 @@ export class View{
   this.cam.aspect=w/innerHeight
   let p=r.cars.find(a=>a.id===id),s=p.s,x=p.x,angle=Math.atan2(p.vx,Math.max(p.v,19)),c=this.cam
   let f=p.v/94,k=point(s).curve
-  this.cars.forEach((o,i)=>{
+  this.cars.forEach(({root,near,far,helmet,steering},i)=>{
    let a=r.cars[i],d=diff(a.s,s),own=a===p
-   o.visible=a.wreck!=null
+   root.visible=a.wreck!=null
     ? blastAge(a,r.time)<.37&&(own||d>-4&&d<125)
     : own||(!a.dnf&&!a.done&&d>-10&&d<400)
-   if(!o.visible)return
-   place(o,a.s,a.x,.024,Math.atan2(a.vx,Math.max(a.v,19)))
-   o.getObjectByName('pilot').visible=!(pilot&&own)
-   o.getObjectByName('steering').rotation.z=-a.steer*.41
-   o.userData.wheels.forEach(w=>{if(w.name==='front')w.rotation.y=-a.steer*.238;w.children[0].rotation.x=-a.s/.39})
+   if(!root.visible)return
+   place(root,a.s,a.x,.024,Math.atan2(a.vx,Math.max(a.v,19)))
+   far.visible=d>46;near.visible=!far.visible
+   if(far.visible)return
+   helmet.visible=!(pilot&&own)
+   steering.visible=!!(pilot&&own)
+   steering.rotation.z=-a.steer*.41
+   near.userData.wheels.forEach(w=>{if(w.name==='front')w.rotation.y=-a.steer*.238;w.children[0].rotation.x=-a.s/.39})
   })
   let range=pilot?.10:7.8+f*.82+(p.wreck!=null?2.3*Math.min(1,blastAge(p,r.time)*1.45):0)
   let cam=point(s-range,x-angle*range*.43),aim=point(s+(pilot?17:16),x+angle*(pilot?8:3))
@@ -168,12 +208,12 @@ function createWorld(){
   tape(47*s,55*s,-1.7,-23,flat('#486263'))
  }
  // Trackside props grouped into instanced batches by material and track section.
- let mats={},groups=new Map(),cube=new T.BoxGeometry(),obj=new T.Object3D()
+ let solid=new T.MeshLambertMaterial(),groups=new Map(),cube=new T.BoxGeometry(),obj=new T.Object3D()
  const inst=(s,x,y,w,h,d,color,geo=cube,tilt=0)=>{
-  let mat=typeof color==='string'?mats[color]??=new T.MeshLambertMaterial({color}):color
+  let mat=typeof color==='string'?solid:color
   let key=mat.id+'-'+geo.id+'-'+Math.floor(s/740)
   if(!groups.has(key))groups.set(key,{geo,mat,list:[]})
-  place(obj,s,x,y);obj.rotateZ(tilt);obj.scale.set(w,h,d);obj.updateMatrix();groups.get(key).list.push(obj.matrix.clone())
+  place(obj,s,x,y);obj.rotateZ(tilt);obj.scale.set(w,h,d);obj.updateMatrix();groups.get(key).list.push({matrix:obj.matrix.clone(),color})
  }
  function label(str,bg,fg,w=1024){
   return flat('white',{map:tex(w,128,(g,w,h)=>{
@@ -204,11 +244,12 @@ function createWorld(){
    inst(i,10*a,9.94,.66,.24,1.9,lamp)
   }
  }
+ const shade=flat('#00082a',{transparent:true,opacity:.28})
  for(let i=2340;i<2870;i+=28){
   for(let a of [-1,1])inst(i,a*11.2,4,.53,8,1,'#44405d')
   inst(i,0,8,23,.65,28.2,'#374461')
   for(let a of [-1,1])inst(i,a*7,7.59,.33,.09,26,lamp)
-  inst(i,0,.032,22,.006,25,flat('#00082a',{transparent:true,opacity:.28}))
+  inst(i,0,.032,22,.006,25,shade)
  }
  let tower=tex(128,256,(g,w,h)=>{
   g.fillStyle='#54637c';g.fillRect(0,0,w,h)
@@ -245,7 +286,16 @@ function createWorld(){
   }
  }
  for(let {geo,mat,list} of groups.values()){
-  let o=new T.InstancedMesh(geo,mat,list.length);list.forEach((m,i)=>o.setMatrixAt(i,m));world.add(o)
+  let o=new T.InstancedMesh(geo,mat,list.length)
+  list.forEach(({matrix,color},i)=>{
+   o.setMatrixAt(i,matrix)
+   if(mat===solid)o.setColorAt(i,new T.Color(color))
+  })
+  world.add(o)
+ }
+ for(const o of world.children){
+  if(o===sky||!o.isMesh)continue
+  o.updateMatrix();o.matrixAutoUpdate=false
  }
  return world
 }
