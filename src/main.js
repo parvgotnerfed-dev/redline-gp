@@ -3,7 +3,7 @@ import {View} from './world.js?v=2'
 import {paints} from './car.js?v=2'
 import {driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js'
 import {tone,engine,hit,unlock} from './audio.js'
-import {Room,code} from './net.js'
+import {Room,code} from './net.js?v=3'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 4q8 8 0 16',
@@ -115,10 +115,10 @@ function friends(key=''){
   let k=host?code():$('code').value.trim().toUpperCase()
   if(!/^[A-Z0-9]{5}$/.test(k))return notify('Enter a five-character room code.')
   profile.name=clean($('name').value);save();home()
-  panel('Multiplayer','Connecting…','<p>Opening a connection to the grid.</p>',exit)
+  panel('Multiplayer','Connecting…','<p id="joining">Opening a connection to the grid.</p>',exit)
   players=[];hostReady=false
-  waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),18000)
-  try{room=new Room(k,host,receive,fail)}catch{fail('This browser could not start a peer connection.')}
+  waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),30000)
+  try{room=new Room(k,host,receive,fail,msg=>{if($('joining'))$('joining').textContent=msg})}catch{fail('This browser could not start a peer connection.')}
  }
  click('host',()=>join(true));click('join',()=>join(false))
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
@@ -132,7 +132,7 @@ function exit(){
 function roster(){
  clearTimeout(waitingTimer)
  let is=room.host
- if(is)room.send({type:'lobby',players,laps:profile.laps})
+ room.joined=true; if(is)room.send({type:'lobby',players,laps:profile.laps})
  panel('Multiplayer · '+profile.laps+' laps','Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
  click('copy',async()=>{
   let link=new URL(location.href);link.searchParams.set('room',room.key)
@@ -161,7 +161,7 @@ function receive(m,id,wire){
  if(host){
   if(m.type==='hello'){
    if(r||players.length>=6)return room.send({type:'full'},id)
-   if(players.some(a=>a.id===id))return
+   if(players.some(a=>a.id===id))return roster()
    let paint=Number.isInteger(m.paint)&&paints[m.paint]?m.paint:0
    players.push({id,name:clean(m.name),paint});roster()
   }
