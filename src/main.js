@@ -1,9 +1,10 @@
-import {Soft} from './soft.js?v=4'
-import {View} from './world.js?v=4'
+import {Soft} from './soft.js?v=5'
+import {View} from './world.js?v=5'
 import {paints} from './car.js?v=2'
-import {driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js'
-import {tone,engine,hit,unlock} from './audio.js'
-import {Room,code} from './net.js?v=3'
+import {blastAge,driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=5'
+import {tone,engine,hit,unlock,explosion} from './audio.js?v=5'
+import {Effects} from './effects.js?v=5'
+import {Room,code} from './net.js?v=5'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 4q8 8 0 16',
@@ -31,6 +32,7 @@ try{const canvas=$('screen')
  $('menu').innerHTML='<nav><h1>3D unavailable</h1><p>Enable hardware acceleration and WebGL 2, then reload the game.</p></nav>';throw err
 }
 let split=false
+const effects=new Effects($('effects')),exploded=new Set()
 let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,frame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,guestState=null,onlineAt=0,hostReady=false
 const keys=new Set(),pointer=new Map()
 function notify(str){$('notice').textContent=str;$('notice').className='show';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').className='',2800)}
@@ -97,10 +99,11 @@ function settings(){
  if(race)click('quit',()=>panel('Race control','Retire from race?',(room?.host?'<p>Leaving will end the race for everyone.</p>':'<p>Your result will be a DNF.</p>')+'<div class="actions">'+btn('stay','Resume','secondary')+btn('leave','Retire')+'</div>',close)) 
 }
 overlay.addEventListener('click',e=>{if(e.target.id==='stay')close();if(e.target.id==='leave')exit()})
-const distance=()=>profile.laps+' laps · '+(L*profile.laps/1000).toFixed(2)+' km'
-const lengths=()=>pair('laps','Race distance',['3 laps','5 laps','8 laps'],[3,5,8])
+const lapLabel=n=>n+(n===1?' lap':' laps')
+const distance=()=>lapLabel(profile.laps)+' · '+(L*profile.laps/1000).toFixed(2)+' km'
+const lengths=()=>pair('laps','Race distance',['1 lap','3 laps','5 laps','8 laps'],[1,3,5,8])
 function solo(){
- panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div>'+pair('difficulty','AI pace',['Rookie','Pro','Elite'])+lengths()+'<p class="muted">Brake before tight turns. Follow the yellow arrows around barriers. Finish to earn points.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>')
+ panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div>'+pair('difficulty','AI pace',['Rookie','Pro','Elite'])+lengths()+'<p class="muted">Brake before turns and follow the yellow arrows. Hard hits damage your car. At 0% condition you retire.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>')
  drawMap($('layout'));bindPairs()
  click('go',()=>{
   let cars=[driver('you',profile.name,profile.paint,0)]
@@ -147,7 +150,7 @@ function roster(){
  clearTimeout(waitingTimer)
  let is=room.host
  room.joined=true; if(is)room.send({type:'lobby',players,laps:profile.laps})
- panel('Multiplayer · '+profile.laps+' laps','Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
+ panel('Multiplayer · '+lapLabel(profile.laps),'Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
  click('copy',async()=>{
   let link=new URL(location.href);link.searchParams.set('room',room.key)
   try{await navigator.clipboard.writeText(link.href);notify('Invite link copied')}catch{notify('Share code '+room.key)}
@@ -186,10 +189,10 @@ function receive(m,id,wire){
   }
  }else{
   if(m.type==='full')return fail('Room full or already racing.')
-  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[3,5,8].includes(m.laps)){
+  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[1,3,5,8].includes(m.laps)){
    players=m.players.slice(0,6).map(a=>({...a,paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster()
   }
-  if(m.type==='start'&&!r&&Array.isArray(m.race?.cars)&&m.race.cars.length<=6&&m.race.cars.some(a=>a.id===myID)&&m.race.cars.every(a=>Number.isInteger(a.paint)&&paints[a.paint])&&[3,5,8].includes(m.race.laps))start(m.race)
+  if(m.type==='start'&&!r&&Array.isArray(m.race?.cars)&&m.race.cars.length<=6&&m.race.cars.some(a=>a.id===myID)&&m.race.cars.every(a=>Number.isInteger(a.paint)&&paints[a.paint])&&[1,3,5,8].includes(m.race.laps))start(m.race)
   if(m.type==='state'&&r&&mode==='race'&&Array.isArray(m.race?.cars)&&m.race.cars.length===r.cars.length&&m.race.cars.every((a,i)=>a.id===r.cars[i].id&&a.paint===r.cars[i].paint)&&m.race.laps===r.laps){
    onlineAt=performance.now()
    guestState=m.race
@@ -211,7 +214,7 @@ function signal(msg,duration=1050){
  $('signal').textContent=msg;clearTimeout(signalTimer);signalTimer=setTimeout(()=>$('signal').textContent='',duration)
 }
 function start(race){
- r=race;inputs={};guestState=null;mode='race';close();lastHit=0;lapCount=0;credited=false
+ r=race;inputs={};guestState=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
  bank=0;light=-1;stamp=0;finishTimer=0;onlineAt=performance.now()
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
  hud.hidden=false;$('edge').style.opacity=0;$('signal').textContent='';$('advice').hidden=true
@@ -223,25 +226,40 @@ function input(){
  let has=(...names)=>names.some(n=>keys.has(n)||[...pointer.values()].includes(n))
  return {turn:Number(has('ArrowRight','KeyD'))-Number(has('ArrowLeft','KeyA')),gas:has('ArrowUp','KeyW'),brake:has('ArrowDown','KeyS','Space')}
 }
+function condition(a){
+ const left=100-a.damage,color=left<=24?'#ff6053':left<=50?'#ffcb60':'#67ebd8'
+ return '<div class="condition" style="--left:'+left+'%;--health:'+color+'"><span>CAR '+left+'%</span><i></i></div>'
+}
 function splitInfo(a,i,order){
  let el=$('local'+i),speed=Math.round(a.v*3.6),alert=''
  let o=obstacles.find(o=>diff(o.s,a.s)>0&&diff(o.s,a.s)<Math.max(110,a.v*2.7)&&a.x*o.side>1.2)
  let safe=ahead(a.s).v
- if(a.done)alert='FINISH '+format(a.done)
+ if(a.dnf)alert='OUT · DNF'
+ else if(a.done)alert='FINISH '+format(a.done)
  else if(a.hit>.2)alert='IMPACT'
  else if(a.off)alert='OFF TRACK'
  else if(a.v>safe-4&&safe<93)alert='BRAKE'
  else if(o)alert=o.side>0?'◀ KEEP LEFT':'KEEP RIGHT ▶'
  else if(r.time<0)alert=i?'ARROW KEYS':'W A S D'
- el.innerHTML='<b>P'+(order.indexOf(a)+1)+' · '+clean(a.name)+'</b><div>LAP '+Math.min(r.laps,a.laps.length+1)+' / '+r.laps+' &nbsp; '+speed+' KM/H</div><strong>'+alert+'</strong>'
+ el.innerHTML='<b>P'+(order.indexOf(a)+1)+' · '+clean(a.name)+'</b><div>LAP '+Math.min(r.laps,a.laps.length+1)+' / '+r.laps+' &nbsp; '+speed+' KM/H</div>'+condition(a)+'<strong>'+alert+'</strong>'
 }
 function showRace(now){
+ const active=effects.begin(r)
+ function camera(p,side){
+  let age=blastAge(p,r.time),burn=p.wreck!=null
+  let shake=burn?Math.max(0,1.3-age*2.2):p.hit
+  view.render(r,p.id,!burn&&profile.cam,now/1000,shake,side)
+  if(active)effects.viewport(r,side,view.anchors||[])
+ }
  if(split){
   const order=ranking(r)
   for(let i=0;i<2;i++){
-   const a=r.cars[i];splitInfo(a,i,order);view.render(r,a.id,profile.cam,now/1000,a.hit,i)
+   const a=r.cars[i];splitInfo(a,i,order);camera(a,i)
   }
- }else view.render(r,myID,profile.cam,now/1000,local().hit)
+ }else{
+  let p=local(),watch=p.dnf&&blastAge(p,r.time)>2.45&&room&&ranking(r).find(a=>!a.done&&!a.dnf)
+  camera(watch||p,null)
+ }
 }
 function advance(dt,now){
  let u=input(),guest=room&&!room.host
@@ -252,7 +270,7 @@ function advance(dt,now){
  inputs[myID]=u
  if(guest&&guestState){
   let old=local();r=guestState;guestState=null;let a=local()
-  if(!a.done&&!old.done&&a.crashes===old.crashes&&r.time>0&&Math.abs(old.s-a.s)<13){
+  if(!a.done&&!a.dnf&&!old.done&&!old.dnf&&a.crashes===old.crashes&&r.time>0&&Math.abs(old.s-a.s)<13){
    a.x+=(old.x-a.x)*.61;a.vx+=(old.vx-a.vx)*.36;a.s+=(old.s-a.s)*.38
   }
  }
@@ -264,10 +282,12 @@ function advance(dt,now){
   else if(guest){
    for(let p of r.cars){
     if(p.id===myID){
-     let laps=p.laps.slice(),line=p.line,localFinished=p.done
+     let laps=p.laps.slice(),line=p.line,localFinished=p.done,critical=p.damage>=78&&!p.dnf?{...p}:null
      move(p,u,STEP,r.time,r.laps)
+     // Only the host can retire a driver or declare a finish.
+     if(critical&&p.dnf)Object.assign(p,critical,{v:0})
      if(p.done&&!localFinished){p.done=0;p.laps=laps;p.line=line;p.s=r.laps*L-.01}
-    }else if(!p.done)p.s+=p.v*STEP
+    }else if(!p.done&&!p.dnf)p.s+=p.v*STEP
    }
    r.time+=STEP
   }else tick(r,inputs)
@@ -280,14 +300,14 @@ function advance(dt,now){
  if(!guest){
   if((room||split)&&order[0].done&&!finishTimer)finishTimer=r.time+60
   if((room||split)&&finishTimer&&r.time>=finishTimer)r.cars.forEach(a=>{if(!a.done)a.dnf=true})
-  if(r.cars.every(a=>a.done||a.dnf)){
+  if(r.cars.every(a=>(a.done||a.dnf)&&blastAge(a,r.time)>2.45)){
    room?.send({type:'state',race:r,final:true});results();return
   }
  }
- if(!room&&!split&&p.done){
+ if(!room&&!split&&(p.done||p.dnf&&blastAge(p,r.time)>2.45)){
   // Complete the AI classification using the very same driving model.
   let until=r.time+300
-  while(r.time<until&&r.cars.some(a=>!a.done))tick(r,{})
+  while(r.time<until&&r.cars.some(a=>!a.done&&!a.dnf))tick(r,{})
   r.cars.forEach(a=>{if(!a.done)a.dnf=true});results();return
  }
  let count=r.time<0?Math.min(5,Math.floor((r.time+(room?5:4))/.65)+1):6
@@ -298,22 +318,40 @@ function advance(dt,now){
   if(count===6){tone(970,.48);signal('GO!',750);buzz(65)}else tone(494,.16)
  }
  let near=Math.min(...r.cars.filter(a=>a!==p&&!a.done&&!a.dnf).map(a=>Math.abs(diff(a.s,p.s))))
- let {gear,rev}=engine(p.done?null:p,u.gas&&!u.brake,near)
+ let {gear,rev}=engine(p.done||p.dnf?null:p,u.gas&&!u.brake,near)
+ for(let car of r.cars){
+  if(car.wreck==null||exploded.has(car.id))continue
+  exploded.add(car.id)
+  if(car===p||split||Math.abs(diff(car.s,p.s))<38)explosion()
+  if(car===p||split)buzz([130,65,100])
+  if(car===p&&!split)signal('CAR RETIRED',1900)
+ }
  let crash=p.crashes!==lastHit
- if(split&&r.cars[1].hit>.75&&r.cars[1].hit<=.75+dt)hit()
- if(crash){hit();buzz([70,35,110]);lastHit=p.crashes;if(!split)signal('IMPACT',650)}
+ if(split&&!r.cars[1].dnf&&r.cars[1].hit>.75&&r.cars[1].hit<=.75+dt)hit()
+ if(crash&&!p.dnf){
+  hit();buzz([70,35,110]);lastHit=p.crashes
+  if(!split)signal(p.impact?'IMPACT  −'+p.impact+'%':'IMPACT',720)
+ }
  if(!split&&p.laps.length>lapCount){
   lapCount=p.laps.length;tone(750,.16);tone(1000,.22,.12)
   signal(p.done?'FINISH  ·  '+format(p.done):'LAP '+lapCount+'   '+format(p.laps.at(-1)),2100)
  }
  $('edge').style.opacity=split?0:Math.max(0,p.hit-.1)
- $('pos').textContent=order.indexOf(p)+1;$('field').textContent=' / '+order.length
- $('time').textContent=format(p.done||elapsed)
+ $('pos').textContent=p.dnf?'OUT':order.indexOf(p)+1;$('field').textContent=' / '+order.length
+ $('time').textContent=format(p.done||p.wreck||elapsed)
+ if(!split&&$('condition').dataset.remaining!==String(p.damage)){
+  $('condition').innerHTML=condition(p);$('condition').dataset.remaining=String(p.damage)
+ }
  $('lap').textContent=Math.min(r.laps,p.laps.length+1)+' / '+r.laps
  $('speed').textContent=Math.round(p.v*3.6);$('gear').textContent=gear
  $('leds').style.setProperty('--cut',100-rev*100+'%')
  let advice='',color='white'
- if(p.done){advice='FINISHED · WAITING FOR DRIVERS'}
+ if(p.dnf){
+  let watching=order.find(a=>!a.done&&!a.dnf)
+  advice=room&&watching&&blastAge(p,r.time)>2.45?'OUT · WATCHING '+clean(watching.name):'OUT · DNF'
+  color='#ff886c'
+ }
+ else if(p.done){advice='FINISHED · WAITING FOR DRIVERS'}
  else if(r.time<0)advice=matchMedia('(pointer:coarse)').matches?'HOLD GAS TO LAUNCH':'HOLD ↑ OR W TO LAUNCH'
  else{
   let o=obstacles.find(o=>diff(o.s,p.s)>-2&&diff(o.s,p.s)<Math.max(112,p.v*2.7))
@@ -322,6 +360,7 @@ function advance(dt,now){
   if(p.off){advice='OFF TRACK';color='#ff9274'}
   else if(p.v>safe-4&&safe<93){advice='BRAKE   '+(corner?(corner.side>0?'↱ ':'↰ ')+Math.round(corner.speed*3.6):'');color='#ff5858'}
   else if(o&&p.x*o.side>1.2){advice=(o.side>0?'◀ KEEP LEFT':'KEEP RIGHT ▶');color='#ffce4f'}
+  else if(p.damage>=76&&Math.floor(r.time)%6===0){advice='CRITICAL DAMAGE';color='#ff8466'}
   else if(corner){advice=(corner.side>0?'↱  ':'↰  ')+Math.max(0,Math.floor(diff(corner.s,p.s)/5)*5)+' m  ·  '+Math.round(corner.speed*3.6)+' KM/H';color='#fcf4b4'}
  }
  $('advice').hidden=!advice;$('advice').textContent=advice;$('advice').style.color=color
@@ -334,15 +373,15 @@ function advance(dt,now){
 function results(){
  if(credited)return
  credited=true;mode='results';hud.hidden=true;engine(null,false);clearKeys()
- let order=ranking(r),p=local(),pos=order.indexOf(p)+1,win=split||p.done&&pos===1
+ let order=ranking(r),p=local(),pos=order.indexOf(p)+1,win=split?!!order[0].done:!!p.done&&pos===1
  let award=p.done&&!split?Math.round(([100,75,55,40,30,20][pos-1]+(p.crashes?0:15))*r.laps/3*(room?1:[.75,1,1.35][profile.difficulty])):0
  profile.pts+=award
  let best=Math.min(...p.laps)
  if(!split&&p.done&&(!profile.best||best<profile.best))profile.best=best
  save()
  let fastest=Math.min(...r.cars.flatMap(a=>a.laps))
- panel('Porto Azzurro · '+r.laps+' laps',split?clean(order[0].name)+' wins!':win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
- (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+p.crashes+' impacts</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
+ panel('Porto Azzurro · '+lapLabel(r.laps),split?(win?clean(order[0].name)+' wins!':'No finishers'):win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
+ (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+(p.wreck!=null?'DNF · Car destroyed':p.crashes+' impacts · Car '+(100-p.damage)+'%')+'</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
  order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile.best?format(profile.best):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room?'New room':'Race again')+'</div>',null,'finish '+(win?'win':''))
  click('again',()=>{let multi=!!room||split;exit();multi?friends():solo()});click('back',exit)
  if(win){

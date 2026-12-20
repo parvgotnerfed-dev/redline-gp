@@ -2,13 +2,19 @@
 
 [Race on GitHub Pages](https://parvgotnerfed-dev.github.io/redline-gp/)
 
-An original single-seater racing game for modern browsers with a WebGL 2 renderer and a simplified software fallback. The 5.842 km Porto Azzurro circuit has elevation changes, chicanes, a covered straight, and nine barrier sites per lap. Race 3, 5 or 8 laps.
+An original single-seater racing game for modern browsers with a WebGL 2 renderer and a simplified software fallback. The 5.842 km Porto Azzurro circuit has elevation changes, chicanes, a covered straight, and nine barrier sites per lap. Race 1, 3, 5 or 8 laps.
 
 ## Driving
 
 Use W or Up to accelerate, S / Down / Space to brake, and A / D or Left / Right to steer. Tap to adjust your line. Hold the wheel into longer corners. Slow before turning in and let the tyres recover grip. The yellow chevrons mark the open side of each obstruction. Hitting a barrier drops speed by 75%. Contact with the outside wall costs 65%. Rear-ending another car costs the trailing driver speed. Going wide adds drag.
 
 Press C to switch between the chase camera and cockpit. Esc opens the race menu. Touch controls work simultaneously with both thumbs. Landscape provides the widest view. Haptics depend on browser support.
+
+## Damage and retirement
+
+Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.
+
+At 50% condition smoke appears. Below that threshold power and top speed gradually fall. Below 25% the exhaust catches fire. At zero the car explodes and retires (DNF), earns no points and stops interacting with traffic. Online drivers can watch the race after retiring. Keep the host tab in the foreground until results appear.
 
 ## Multiplayer
 

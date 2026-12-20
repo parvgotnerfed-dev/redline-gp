@@ -53,7 +53,7 @@ export function ahead(s){
  }
  return {v,d,side}
 }
-export const driver=(id,name,paint,slot,bot=0)=>({id,name,paint,bot,s:-8-Math.floor(slot/2)*8,x:slot%2?2.55:-2.55,v:0,vx:0,steer:0,hit:0,crashes:0,done:0,laps:[],line:null,off:false,dnf:false})
+export const driver=(id,name,paint,slot,bot=0)=>({id,name,paint,bot,s:-8-Math.floor(slot/2)*8,x:slot%2?2.55:-2.55,v:0,vx:0,steer:0,hit:0,crashes:0,damage:0,impact:0,wreck:null,done:0,laps:[],line:null,off:false,dnf:false})
 export function ai(p,all,t){
  let speed=p.bot,aim=2.7*Math.sin(p.s*.009+p.bot*100)+.65*Math.cos(t*.3),target=TOP*speed
  for(let j=0;j<245;j+=7){
@@ -76,12 +76,23 @@ export function ai(p,all,t){
  let a=clamp((aim-p.x)*4.6-p.vx*3.2,-18,18)
  return {gas:p.v<target+.1,brake:p.v>target+1,turn:clamp((a+force*.48)/grip(p.v),-1,1)}
 }
-function crash(p,scale){
- if(p.hit>0)return
+// A glancing hit uses closing speed. Bodywork absorbs knocks below 65 km/h.
+// Full-speed barriers take 22 points, walls 18. No speed penalty in the first half.
+function crash(p,scale,time,closing=p.v){
+ if(p.hit>0||p.dnf)return
+ const power=clamp((closing-18)/(TOP-18),0,1)
+ const cost=scale===.25?22:scale===.35?18:scale===.55?14:3
+ p.impact=Math.round(cost*power**1.18)
+ p.damage=Math.min(100,p.damage+p.impact)
  p.v*=scale;p.hit=.78;p.crashes++
+ if(p.damage===100){
+  p.dnf=true;p.wreck=time;p.v=p.vx=p.steer=0;p.off=false
+ }
 }
+export const blastAge=(p,time)=>p.wreck==null?Infinity:Math.max(0,time-p.wreck)
+export const damageDrag=p=>clamp((p.damage-50)/50,0,1)
 export function move(p,input,dt,time,laps){
- if(p.done||p.dnf)return
+ if(p.done||p.dnf){p.hit=Math.max(0,p.hit-dt);return}
  const k=at(Math.round(p.s)).curve,old=p.s
  p.hit=Math.max(0,p.hit-dt)
  let {turn,gas,brake}=input
@@ -95,23 +106,30 @@ export function move(p,input,dt,time,laps){
  p.x+=dt*p.vx
  p.off=Math.abs(p.x)>WIDTH
  let acc=brake?-36:gas?14.5-10.5*(v/TOP)**1.65:-3.2-v*.033
+ let wear=damageDrag(p)
+ if(gas&&!brake)acc*=1-.16*wear
  if(p.off)acc-=9+v*.32
- p.v=clamp(v+(acc-.2*sliding-2.6*p.steer**2)*dt,0,TOP)
+ p.v=clamp(v+(acc-.2*sliding-2.6*p.steer**2)*dt,0,TOP*(1-.08*wear))
  if(p.off&&p.v<8&&gas&&!brake)p.v=Math.min(8,v+5*dt)
  if(Math.abs(p.x)>10.15){
   p.x=Math.sign(p.x)*10.1;p.vx=-Math.sign(p.x)*Math.min(9,2+Math.abs(p.vx)*.47)
-  crash(p,.35)
+  crash(p,.35,time)
+  if(p.dnf)return
  }
  p.s+=dt*Math.sqrt(Math.max(0,p.v*p.v-p.vx*p.vx))/clamp(1-k*p.x,.88,1.13)
  for(let o of obstacles){
   if(Math.abs(diff(o.s,p.s))<3.2&&p.x*o.side>2.65){
-   crash(p,.25);p.x=o.side*2.56;p.vx=-o.side*3.5
+   crash(p,.25,time);if(p.dnf)return
+   p.x=o.side*2.56;p.vx=-o.side*3.5
   }
  }
  let line=(p.laps.length+(p.line===null?0:1))*L
  if(old<line&&p.s>=line){
   let tick=time+dt*(line-old)/(p.s-old)
-  if(p.line!==null)p.laps.push(tick-p.line)
+  if(p.line!==null){
+   p.laps.push(tick-p.line)
+   if(p.laps.length<laps)p.damage=Math.max(0,p.damage-10)
+  }
   p.line=tick
   if(p.laps.length===laps){p.done=tick;p.s=line;p.v=0}
  }
@@ -124,12 +142,17 @@ export function tick(r,inputs,dt=STEP){
   let gap=diff(b.s,a.s)
   if(gap<0||gap>4.95||Math.abs(b.x-a.x)>2.04)continue
   if(gap>3.6){
-   if(a.v-b.v>4)crash(a,.55)
+   if(a.v-b.v>4)crash(a,.55,r.time,a.v-b.v)
+   if(a.dnf)continue
    a.v=Math.min(a.v,b.v*.97)
    a.s-=Math.min(.22,4.95-gap)
   }else if(gap>0||a.id<b.id){
    let sign=Math.sign(a.x-b.x)||1
-   if((b.vx-a.vx)*sign>5){crash(a,.79);crash(b,.79)}
+   let closing=(b.vx-a.vx)*sign
+   if(closing>5){
+    crash(a,.79,r.time,closing*2);crash(b,.79,r.time,closing*2)
+    if(a.dnf||b.dnf)continue
+   }
    let push=(2.05-Math.abs(a.x-b.x))*.5*sign
    a.x+=push;b.x-=push;a.vx=sign*1.5;b.vx=-a.vx
   }

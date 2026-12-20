@@ -1,5 +1,5 @@
 import * as T from './vendor.js'
-import {point,L,track,obstacles,corners,clamp,diff} from './sim.js'
+import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=5'
 import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=2'
 
 const pi=Math.PI,TAU=pi*2
@@ -70,14 +70,16 @@ export class View{
   let f=p.v/94,k=point(s).curve
   this.cars.forEach((o,i)=>{
    let a=r.cars[i],d=diff(a.s,s),own=a===p
-   o.visible=own||(!a.dnf&&!a.done&&d>-10&&d<400)
+   o.visible=a.wreck!=null
+    ? blastAge(a,r.time)<.37&&(own||d>-4&&d<125)
+    : own||(!a.dnf&&!a.done&&d>-10&&d<400)
    if(!o.visible)return
    place(o,a.s,a.x,.024,Math.atan2(a.vx,Math.max(a.v,19)))
    o.getObjectByName('pilot').visible=!(pilot&&own)
    o.getObjectByName('steering').rotation.z=-a.steer*.41
    o.userData.wheels.forEach(w=>{if(w.name==='front')w.rotation.y=-a.steer*.238;w.children[0].rotation.x=-a.s/.39})
   })
-  let range=pilot?.10:7.8+f*.82
+  let range=pilot?.10:7.8+f*.82+(p.wreck!=null?2.3*Math.min(1,blastAge(p,r.time)*1.45):0)
   let cam=point(s-range,x-angle*range*.43),aim=point(s+(pilot?17:16),x+angle*(pilot?8:3))
   let j=shake*.15+(p.off?.036:0)+f*.005
   c.position.set(cam.x,cam.y+(pilot?1.028:3.12+f*.25)+j*Math.sin(t*170),cam.z)
@@ -87,6 +89,17 @@ export class View{
   c.updateProjectionMatrix()
   this.world.userData.sky.position.copy(c.position)
   this.gl.render(this.world,c)
+  this.anchors=[]
+  for(let a of r.cars){
+   let d=diff(a.s,p.s)
+   if(a!==p&&(d<0||d>140))continue
+   if(!a.hit&&a.damage<50)continue
+   const e=point(a.s-1.78,a.x),pos=vec(e.x,e.y+.61,e.z).applyMatrix4(c.matrixWorldInverse)
+   if(pos.z>-.8)continue
+   const k=innerHeight*c.projectionMatrix.elements[5]/(-2*pos.z)
+   pos.applyMatrix4(c.projectionMatrix)
+   this.anchors.push({p:a,x:(1+pos.x)*w/2,y:(1-pos.y)*innerHeight/2,k,pilot:pilot&&p===a})
+  }
  }
 }
 function createWorld(){

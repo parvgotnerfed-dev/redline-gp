@@ -51,3 +51,16 @@ export function engine(p,gas,nearest=100){
  }
  return {gear,rev}
 }
+
+// Short pressure pop, descending bass and a low-pass noise tail.
+export function explosion(){
+ if(!ctx||!on)return
+ const t=ctx.currentTime,o=ctx.createOscillator(),amp=ctx.createGain()
+ o.frequency.setValueAtTime(143,t);o.frequency.exponentialRampToValueAtTime(30,t+.44)
+ amp.gain.setValueAtTime(.7,t);amp.gain.exponentialRampToValueAtTime(.001,t+1.19)
+ o.connect(amp);amp.connect(out);o.start();o.stop(t+1.2)
+ for(let [freq,dur,vol] of [[4400,.23,.65],[480,1.95,1.2]]){
+  let band=loop(noise,vol,.78,freq)
+  band.gain.exponentialRampToValueAtTime(.0005,t+dur);band.node.stop(t+dur+.02)
+ }
+}

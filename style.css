@@ -151,3 +151,9 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
 .split .top{top:auto;bottom:3%;left:50%;transform:translateX(-50%)}
 .split #lights{top:28%}
 @media(max-width:750px){.split .splitHUD{top:17%;font-size:11px;padding:7px}.split .splitHUD b{font-size:17px}.split #lights{top:40%}}
+#effects{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.condition{display:flex;align-items:center;gap:8px;font:11px Body;color:var(--health);letter-spacing:.05em;margin-top:6px;white-space:nowrap}
+.condition i{height:5px;flex:1;min-width:38px;overflow:hidden;border-radius:1px;background:linear-gradient(90deg,var(--health) var(--left),#ffffff2e var(--left));mask-image:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%)}
+#hud .condition span{font:inherit;letter-spacing:inherit;color:inherit;margin:0}
+@media(max-height:480px){.condition{margin-top:3px;font-size:10px}.condition i{height:4px}}
+@media(pointer:coarse){#touch{left:max(3%,env(safe-area-inset-left));right:max(3%,env(safe-area-inset-right))}}

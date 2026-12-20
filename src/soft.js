@@ -2,7 +2,7 @@
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
 import {car,paints,vec} from './car.js?v=2'
-import {L,point,obstacles,clamp,diff} from './sim.js'
+import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=5'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
 export function paintCar(id,angle,rear=false,scale=1){
@@ -126,8 +126,12 @@ export class Soft{
    }
   }
   rect(0,horizon-3,W,H,'#397890')
-  const rivals=r.cars.filter(a=>a!==p&&!a.dnf&&!a.done).map(a=>({a,d:diff(a.s,p.s)+distance})).filter(a=>a.d>1.7&&a.d<330)
+  this.anchors=[]
+  const rivals=r.cars.filter(a=>a!==p&&(!a.dnf||blastAge(a,r.time)<2.45)&&!a.done).map(a=>({a,d:diff(a.s,p.s)+distance})).filter(a=>a.d>1.7&&a.d<330)
   const vehicle=(a,x,y,w)=>{
+   const factor=innerHeight/H
+   this.anchors.push({p:a,x:x*factor,y:(y-w*.195)*factor,k:w*.21*factor,pilot:false})
+   if(a.wreck!=null&&blastAge(a,r.time)>.37)return
    ellipse(g,x,y-w*.032,w*.29,w*.059,'#0b0b18b0')
    g.drawImage(sprite(a.paint),x-w*.5,y-w*.68,w,w*.756)
   }

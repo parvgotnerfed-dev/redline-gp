@@ -44,3 +44,52 @@ for(let pace of [.73,.87,.98])test('full grid at pace '+pace,()=>{
  console.log(cars.map(a=>[+a.done.toFixed(3),a.crashes]))
  for(let p of cars){assert.ok(p.done);assert.equal(p.laps.length,3);assert.ok(p.v<=TOP)}
 })
+function strike(p,v,now=1){
+ const o=obstacles[0]
+ Object.assign(p,{s:o.s-3.201,x:o.side*5,v,vx:0,hit:0})
+ move(p,{turn:0,gas:true},STEP,now,3)
+}
+test('low speed contact costs no condition and the hit cooldown prevents double damage',()=>{
+ let p=driver('a','A',0,0)
+ strike(p,15);assert.equal(p.damage,0)
+ strike(p,TOP);assert.equal(p.damage,22)
+ p.x=-6;p.v=90
+ move(p,{turn:0,gas:true},STEP,1.01,3)
+ assert.equal(p.damage,22)
+})
+test('a survivable first hit leaves power intact, critical damage gradually slows the car',()=>{
+ let speeds=[0,22,50,78,98].map(damage=>{
+  const p=driver('a','A',0,0)
+  Object.assign(p,{damage,v:94,x:0})
+  move(p,{turn:0,gas:true},STEP,1,3)
+  return p.v
+ })
+ assert.deepEqual(speeds.slice(0,3),[94,94,94])
+ assert.ok(speeds[2]>speeds[3]&&speeds[3]>speeds[4]&&speeds[4]>86)
+})
+test('five flat-out barrier hits retire one driver and leave the other free to finish',()=>{
+ let a=driver('a','A',0,0),b=driver('b','B',2,1)
+ for(let i=0;i<4;i++){strike(a,TOP,2*i);assert.equal(a.dnf,false)}
+ strike(a,TOP,8)
+ assert.equal(a.damage,100);assert.equal(a.wreck,8);assert.equal(a.dnf,true)
+ let s=a.s,r={cars:[a,b],laps:1,time:9}
+ Object.assign(b,{s:L-.3,line:0,v:75})
+ tick(r,{a:{gas:true,turn:0}})
+ assert.equal(a.s,s);assert.equal(a.v,0);assert.ok(b.done)
+ assert.equal(ranking(r)[0].id,'b')
+})
+test('crossing the line gives ten points of repair only between laps',()=>{
+ for(let laps of [1,3,5,8]){
+  let p=driver('a','A',0,0)
+  Object.assign(p,{damage:86,v:60,s:L-.24,line:0})
+  move(p,{turn:0},STEP,99,laps)
+  assert.equal(p.damage,laps>1?76:86)
+  assert.equal(!!p.done,laps===1)
+ }
+})
+test('a car hit from behind takes no damage',()=>{
+ let a=driver('a','A',0,0),b=driver('b','B',2,1)
+ Object.assign(a,{s:20,x:0,v:80});Object.assign(b,{s:25,x:0,v:14})
+ tick({cars:[a,b],time:2,laps:1},{})
+ assert.ok(a.damage>0);assert.equal(b.damage,0)
+})

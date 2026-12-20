@@ -1,5 +1,5 @@
 import {Peer} from './vendor.js'
-const PREFIX='redlinegp-v2-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const PREFIX='redlinegp-v3-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>letters[n%letters.length]).join('')
 export class Room{
  constructor(key,host,receive,fail,status){
