@@ -1,1 +1,33 @@
-# redline-gp
+# Redline GP
+
+[Race on GitHub Pages](https://parvgotnerfed-dev.github.io/redline-gp/)
+
+An original single-seater racing game for modern browsers with a WebGL 2 renderer and a simplified software fallback. The 5.842 km Porto Azzurro circuit has elevation changes, chicanes, a covered straight, and nine barrier sites per lap. Race 3, 5 or 8 laps.
+
+## Driving
+
+Use W or Up to accelerate, S / Down / Space to brake, and A / D or Left / Right to steer. Tap to adjust your line. Hold the wheel into longer corners. Slow before turning in and let the tyres recover grip. The yellow chevrons mark the open side of each obstruction. Hitting a barrier drops speed by 75%. Contact with the outside wall costs 65%. Rear-ending another car costs the trailing driver speed. Going wide adds drag.
+
+Press C to switch between the chase camera and cockpit. Esc opens the race menu. Touch controls work simultaneously with both thumbs. Landscape provides the widest view. Haptics depend on browser support.
+
+## Multiplayer
+
+Select Multiplayer, enter a driver name and create a room. Share the five-character code or the invite URL. Start with 2–6 drivers. Keep the host tab open and in the foreground. All physics, collisions and classification run on the host, with client-side motion prediction. Opening a menu during an online race leaves the clock running. A disconnected driver retires. The remaining drivers have 60 seconds to finish after the winner. The host leaving closes the session.
+
+PeerJS uses its public signalling service to establish direct WebRTC connections. Restrictive firewalls or NAT can prevent a connection. There is no dedicated game server, account sync or competitive anti-cheat service.
+
+## Grand Prix
+
+Choose Rookie, Pro or Elite. The AI follows the same grip and impact rules as the player. A fixed 120 Hz simulation interpolates the exact finish-line crossing within each step and displays the result to milliseconds. Race time starts at lights out. Lap timing starts at the line. The final table includes best laps and gaps to the winner. Any remaining AI drivers are simulated to the flag when you finish.
+
+Finishing earns points based on place and distance. Higher AI difficulty and a clean run earn extra points. Spend them in Garage. The eight liveries use identical driving parameters. Your profile, points, preferences and cars are stored in this browser's local storage. Clearing site data resets them.
+
+## Development
+
+Serve the project root over HTTP, for example with `python3 -m http.server 8080`. Runtime dependencies are included. Run `npm ci` and `npm run build` to regenerate the bundled vendor module. Run `npm test` for driving, classification and AI checks. Push to main for GitHub Pages.
+
+## Credits
+
+The V8 layer uses [BCR F1 Car 14.wav](https://freesound.org/people/LG/sounds/77914/) by [LG](https://freesound.org/people/LG/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 2009 Renault F1 field recording was excerpted, converted to mono, filtered, resampled, crossfaded and looped. Playback pitch, mixing, wind, impacts and interface effects are calculated in the game.
+
+Includes Three.js, PeerJS and related dependencies. Barlow, Barlow Condensed and Orbitron are distributed under the SIL Open Font License. See [third-party notices](LICENSES.txt). This independent project has no affiliation with any racing series or team.

@@ -155,7 +155,7 @@ function makeCar(i,detail){
   tube(g,carbon,[[.29*s,.6,-.49],[.49*s,.73,-.643],[.655*s,.75,-.651]],.015)
   mesh(g,new T.RoundedBoxGeometry(.223,.085,.12,2,.037),body,s*.621,.767,-.65)
   box(g,alloy,.621*s,.767,-.59,.17,.052,.011)
-  decalMesh(g,decal(accent,name.toUpperCase(),.89,.222,.89*s,.433,-.21,s*Math.PI/2,0,200)).rotation.x=s*.069
+  decalMesh(g,decal(accent,name.toUpperCase(),.84,.185,.904*s,.397,-.24,s*Math.PI/2,0,200)).rotation.x=s*.025
   decalMesh(g,decal(accent,num,.46,.255,.957*s,.9,2.27,s*Math.PI/2,0,228))
  }
  box(g,carbon,0,.76,2.31,1.86,.102,.467).rotation.x=-.23
@@ -169,6 +169,15 @@ function makeCar(i,detail){
  box(g,flat('#ff1e0a'),0,.338,2.36,.126,.151,.033).name='tail'
  mesh(g,new T.CylinderGeometry(.084,.087,.368,16),alloy,0,.502,2.183).rotation.x=Math.PI/2
  mesh(g,new T.CylinderGeometry(.072,.072,.025,16),black,0,.502,2.369).rotation.x=Math.PI/2
+ let wheelGroup=new T.Group();g.add(wheelGroup);wheelGroup.name='steering'
+ mesh(wheelGroup,new T.RoundedBoxGeometry(.368,.187,.063,3,.027),black,0,0,0)
+ wheelGroup.position.set(0,.785,-.355)
+ box(wheelGroup,visor,0,0,.032,.194,.097,.009)
+ for(let s of [-1,1]){
+  box(wheelGroup,carbon,s*.165,0,0,.044,.232,.076)
+  for(let j=0;j<3;j++)box(wheelGroup,flat(['#ff3211','#55dffe','#fee242'][j]),s*.126,.04-j*.043,.032,.021,.021,.017)
+ }
+ for(let j=-5;j<=5;j++)box(wheelGroup,flat(j<2?'#10f899':'#f40323'),j*.016,.071,.036,.011,.01,.009)
  bake(g);for(let a of g.children)if(a.isGroup)for(let w of a.children)if(w.isGroup)bake(w)
  return g
 }

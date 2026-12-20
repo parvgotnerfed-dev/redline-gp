@@ -1,5 +1,6 @@
-import {View} from './world.js'
-import {paints} from './car.js'
+import {Soft} from './soft.js'
+import {View} from './world.js?v=2'
+import {paints} from './car.js?v=2'
 import {driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js'
 import {tone,engine,hit,unlock} from './audio.js'
 import {Room,code} from './net.js'
@@ -25,7 +26,8 @@ let profile={name:'Driver',pts:0,paint:0,owned:[0,1],cam:0,audio:true,haptic:tru
 try{Object.assign(profile,JSON.parse(localStorage.getItem('rgp-v1')||'{}'))}catch{}
 profile.name=clean(profile.name)
 let view
-try{view=new View($('screen'))}catch(err){
+try{const canvas=$('screen')
+ view=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})?new View(canvas):new Soft(canvas)}catch(err){
  $('menu').innerHTML='<nav><h1>3D unavailable</h1><p>Enable hardware acceleration and WebGL 2, then reload the game.</p></nav>';throw err
 }
 let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,frame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,guestState=null,onlineAt=0,hostReady=false
@@ -168,13 +170,13 @@ function receive(m,id,wire){
   }
  }else{
   if(m.type==='full')return fail('Room full or already racing.')
-  if(m.type==='lobby'&&!r&&Array.isArray(m.players)){
-   players=m.players.slice(0,6);profile.laps=m.laps;roster()
+  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[3,5,8].includes(m.laps)){
+   players=m.players.slice(0,6).map(a=>({...a,paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster()
   }
-  if(m.type==='start'&&!r&&m.race?.cars?.some(a=>a.id===myID))start(m.race)
-  if(m.type==='state'&&r&&mode==='race'){
+  if(m.type==='start'&&!r&&Array.isArray(m.race?.cars)&&m.race.cars.length<=6&&m.race.cars.some(a=>a.id===myID)&&m.race.cars.every(a=>Number.isInteger(a.paint)&&paints[a.paint])&&[3,5,8].includes(m.race.laps))start(m.race)
+  if(m.type==='state'&&r&&mode==='race'&&Array.isArray(m.race?.cars)&&m.race.cars.length===r.cars.length&&m.race.cars.every((a,i)=>a.id===r.cars[i].id&&a.paint===r.cars[i].paint)&&m.race.laps===r.laps){
    onlineAt=performance.now()
-   if(m.race.time>=r.time-.4||m.final)guestState=m.race
+   guestState=m.race
    if(m.final){r=m.race;results()}
   }
  }
@@ -210,7 +212,7 @@ function advance(dt,now){
  inputs[myID]=u
  if(guest&&guestState){
   let old=local();r=guestState;guestState=null;let a=local()
-  if(!a.done&&a.crashes===old.crashes&&r.time>0&&Math.abs(old.s-a.s)<13){
+  if(!a.done&&!old.done&&a.crashes===old.crashes&&r.time>0&&Math.abs(old.s-a.s)<13){
    a.x+=(old.x-a.x)*.61;a.vx+=(old.vx-a.vx)*.36;a.s+=(old.s-a.s)*.38
   }
  }
@@ -222,9 +224,9 @@ function advance(dt,now){
   else if(guest){
    for(let p of r.cars){
     if(p.id===myID){
-     let laps=p.laps.slice(),line=p.line
+     let laps=p.laps.slice(),line=p.line,localFinished=p.done
      move(p,u,STEP,r.time,r.laps)
-     if(p.done){p.done=0;p.laps=laps;p.line=line;p.s=r.laps*L-.01}
+     if(p.done&&!localFinished){p.done=0;p.laps=laps;p.line=line;p.s=r.laps*L-.01}
     }else if(!p.done)p.s+=p.v*STEP
    }
    r.time+=STEP

@@ -1,6 +1,6 @@
 import * as T from './vendor.js'
 import {point,L,track,obstacles,corners,clamp,diff} from './sim.js'
-import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js'
+import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=2'
 
 const pi=Math.PI,TAU=pi*2
 const environment=studio()
@@ -44,7 +44,7 @@ export class View{
   }
   let c=this.cam,a=c.aspect,narrow=a<.93,garage=mode==='garage'
   let theta=1.02+.065*Math.sin(t*.31)+this.drag,wide=garage?.82:.704
-  let distance=Math.max(8.2,6.55/((narrow?.94:wide)*a*.54))
+  let distance=Math.max(8.2,6.95/((narrow?.94:wide)*a*.54))
   if(garage&&!narrow)distance=Math.max(distance,9.7)
   c.fov=30;c.position.set(-Math.sin(theta)*distance,.49+distance*(.184+.022*Math.sin(t*.23)),-Math.cos(theta)*distance)
   c.lookAt(0,.52,-.24)
@@ -68,14 +68,15 @@ export class View{
    if(!o.visible)return
    place(o,a.s,a.x,.024,Math.atan2(a.vx,Math.max(a.v,19)))
    o.getObjectByName('pilot').visible=!(pilot&&own)
+   o.getObjectByName('steering').rotation.z=-a.steer*.41
    o.userData.wheels.forEach(w=>{if(w.name==='front')w.rotation.y=-a.steer*.238;w.children[0].rotation.x=-a.s/.39})
   })
-  let range=pilot?.10:7.45+f*.82
+  let range=pilot?.10:7.8+f*.82
   let cam=point(s-range,x-angle*range*.43),aim=point(s+(pilot?17:16),x+angle*(pilot?8:3))
   let j=shake*.15+(p.off?.036:0)+f*.005
   c.position.set(cam.x,cam.y+(pilot?1.028:3.12+f*.25)+j*Math.sin(t*170),cam.z)
   c.fov=(pilot?74:56)+f*9+Math.max(0,1.44-c.aspect)*19
-  c.lookAt(aim.x,aim.y+(pilot?-.62:.27),aim.z)
+  c.lookAt(aim.x,aim.y+(pilot?-1.18:-.54),aim.z)
   c.rotateZ(clamp(k*p.v*p.v*.00084,-.044,.044)+j*Math.sin(t*82)*.3)
   c.updateProjectionMatrix()
   this.world.userData.sky.position.copy(c.position)
