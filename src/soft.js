@@ -93,8 +93,12 @@ export class Soft{
   g.drawImage(img,x-w/2,y-h/2,w,h)
  }
  start(cars){this.key=null;for(let p of cars)sprite(p.paint)}
- render(r,id,pilot,t,shake){
-  let W=this.el.width,H=this.el.height,g=this.ctx,p=r.cars.find(a=>a.id===id)
+ render(r,id,pilot,t,shake,side=null){
+  if(side!==null){
+   const w=this.el.width/2,h=this.el.height
+   this.ctx.save();this.ctx.translate(side*w,0);this.ctx.beginPath();this.ctx.rect(0,0,w,h);this.ctx.clip()
+  }
+  let W=this.el.width/(side===null?1:2),H=this.el.height,g=this.ctx,p=r.cars.find(a=>a.id===id)
   let distance=pilot?.3:7.8,cam=point(p.s-distance,p.x),look=point(p.s+14,p.x+p.vx*.08)
   let yaw=Math.atan2(look.x-cam.x,cam.z-look.z),cs=Math.cos(yaw),sn=Math.sin(yaw)
   let base=H*(pilot?.46:.382)+H*shake*.014*Math.sin(t*60),height=pilot?1.18:3.29
@@ -177,6 +181,7 @@ export class Soft{
    let w=Math.min(H*.57,W*.77)
    vehicle(p,W*.5,H*.846,w)
   }else cockpit(g,W,H,p)
+  if(side!==null)g.restore()
  }
 }
 function cockpit(g,w,h,p){

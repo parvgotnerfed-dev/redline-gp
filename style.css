@@ -141,3 +141,13 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  table{font-size:12px}td,th{padding:8px 2px}td:nth-child(2){max-width:70px}.panel{padding:20px}.pair button{padding:11px 6px}.actions{gap:7px}
 }
 @media(min-width:951px) and (pointer:fine){#dial{left:auto;right:3%;transform:none}}
+#split{width:100%;font-size:19px}
+.splitHUD,.split :is(#list,#dial,.rank,#advice,#touch,#map){display:none}
+.split .splitHUD{display:block;position:absolute;top:4%;left:2%;background:#080d1bec;padding:10px 18px;border-radius:5px 12px;border-left:5px solid #ff2640;font-size:14px}
+.split #local1{left:52%;border-left-color:#12ccff}
+.split .splitHUD b{display:block;font:24px Race;text-transform:uppercase;margin-bottom:4px}
+.split .splitHUD strong{display:block;color:#ffda72;font:21px Race;margin-top:4px}
+.split #hud:before{content:'';position:absolute;left:50%;width:4px;height:100%;background:#121827}
+.split .top{top:auto;bottom:3%;left:50%;transform:translateX(-50%)}
+.split #lights{top:28%}
+@media(max-width:750px){.split .splitHUD{top:17%;font-size:11px;padding:7px}.split .splitHUD b{font-size:17px}.split #lights{top:40%}}

@@ -29,7 +29,7 @@ export class View{
  }
  resize(){
   let a=innerWidth/innerHeight
-  this.cam.aspect=a;this.gl.setPixelRatio(Math.min(this.dpr,Math.sqrt(2350000/(innerWidth*innerHeight))))
+  this.gl.setScissorTest(false);this.gl.setViewport(0,0,innerWidth,innerHeight);this.cam.aspect=a;this.gl.setPixelRatio(Math.min(this.dpr,Math.sqrt(2350000/(innerWidth*innerHeight))))
   this.gl.setSize(innerWidth,innerHeight,false)
   this.cam.updateProjectionMatrix()
  }
@@ -59,7 +59,13 @@ export class View{
   })
   this.cam.clearViewOffset()
  }
- render(r,id,pilot,t,shake){
+ render(r,id,pilot,t,shake,side=null){
+  let half=side!==null
+  this.gl.setScissorTest(half)
+  let w=innerWidth/(half?2:1)
+  this.gl.setViewport((side||0)*w,0,w,innerHeight)
+  if(half)this.gl.setScissor(side*w,0,w,innerHeight)
+  this.cam.aspect=w/innerHeight
   let p=r.cars.find(a=>a.id===id),s=p.s,x=p.x,angle=Math.atan2(p.vx,Math.max(p.v,19)),c=this.cam
   let f=p.v/94,k=point(s).curve
   this.cars.forEach((o,i)=>{

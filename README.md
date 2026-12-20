@@ -12,6 +12,8 @@ Press C to switch between the chase camera and cockpit. Esc opens the race menu.
 
 ## Multiplayer
 
+For two drivers at one computer, choose **Split-screen**. The left driver uses WASD and the right driver uses arrows. Both sides have separate cameras, warnings and timing. Local head-to-head races do not award garage points.
+
 Select Multiplayer, enter a driver name and create a room. Share the five-character code or the invite URL. Start with 2–6 drivers. Keep the host tab open and in the foreground. All physics, collisions and classification run on the host, with client-side motion prediction. Opening a menu during an online race leaves the clock running. A disconnected driver retires. The remaining drivers have 60 seconds to finish after the winner. The host leaving closes the session.
 
 PeerJS uses its public signalling service to establish direct WebRTC connections. Restrictive firewalls or NAT can prevent a connection. There is no dedicated game server, account sync or competitive anti-cheat service.

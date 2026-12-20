@@ -1,5 +1,5 @@
-import {Soft} from './soft.js'
-import {View} from './world.js?v=2'
+import {Soft} from './soft.js?v=4'
+import {View} from './world.js?v=4'
 import {paints} from './car.js?v=2'
 import {driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js'
 import {tone,engine,hit,unlock} from './audio.js'
@@ -30,6 +30,7 @@ try{const canvas=$('screen')
  view=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})?new View(canvas):new Soft(canvas)}catch(err){
  $('menu').innerHTML='<nav><h1>3D unavailable</h1><p>Enable hardware acceleration and WebGL 2, then reload the game.</p></nav>';throw err
 }
+let split=false
 let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,frame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,guestState=null,onlineAt=0,hostReady=false
 const keys=new Set(),pointer=new Map()
 function notify(str){$('notice').textContent=str;$('notice').className='show';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').className='',2800)}
@@ -108,7 +109,7 @@ function solo(){
  })
 }
 function friends(key=''){
- panel('Multiplayer','Race with friends','<p>2–6 drivers · The host sets the distance.</p><label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div>')
+ panel('Multiplayer','Race with friends','<p>2–6 drivers · The host sets the distance.</p><label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
  bindPairs()
  function join(host){
@@ -120,11 +121,24 @@ function friends(key=''){
   waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),30000)
   try{room=new Room(k,host,receive,fail,msg=>{if($('joining'))$('joining').textContent=msg})}catch{fail('This browser could not start a peer connection.')}
  }
+ click('split',()=>{
+  profile.name=clean($('name').value);save()
+  panel('Local · '+distance(),'Split-screen',
+    '<div class="row"><h2>Left · '+profile.name+'</h2><b>W A S D</b></div><div class="row"><h2>Right · Player 2</h2><b>Arrow keys</b></div><p>First across the line wins. The second driver has 60 seconds to finish. Both cars share the camera setting.</p><div class="actions">'+btn('cancel','Back','secondary')+btn('local','Start race')+'</div>')
+  click('cancel',friends);click('local',()=>{
+   split=true;document.body.classList.add('split')
+   start({cars:[driver('you',profile.name,profile.paint,0),driver('second','Player 2',profile.paint===1?0:1,1)],time:-4,laps:profile.laps})
+  })
+ })
  click('host',()=>join(true));click('join',()=>join(false))
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
 }
-function fail(message){if(mode==='results'){room?.close();room=null;return}exit();notify(message)}
+function fail(message){
+ if(mode==='results'){room?.close();room=null;return}
+ exit();panel('Multiplayer','Connection lost','<p>'+message+'</p><p class="muted">Make sure the host is still in the lobby. If this network blocks direct connections, you can also race on one keyboard.</p><div class="actions">'+btn('retry','Multiplayer')+'</div>');click('retry',friends)
+}
 function exit(){
+ split=false;document.body.classList.remove('split');view.resize()
  clearTimeout(waitingTimer);clearTimeout(readyTimer);room?.close();room=null;players=[];myID='you';r=null;guestState=null;engine(null,false);clearTimeout(signalTimer);close()
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=false
  hud.hidden=true;home()
@@ -160,10 +174,12 @@ function receive(m,id,wire){
  }
  if(host){
   if(m.type==='hello'){
+   if(players.some(a=>a.id===id))return r?undefined:roster()
    if(r||players.length>=6)return room.send({type:'full'},id)
-   if(players.some(a=>a.id===id))return roster()
    let paint=Number.isInteger(m.paint)&&paints[m.paint]?m.paint:0
-   players.push({id,name:clean(m.name),paint});roster()
+   let name=clean(m.name)
+   if(players.some(a=>a.name===name))name=name.slice(0,11)+' '+(players.length+1)
+   players.push({id,name,paint});roster()
   }
   if(m.type==='input'&&r&&players.some(a=>a.id===id)){
    inputs[id]={turn:clamp(+m.turn||0,-1,1),brake:!!m.brake,gas:!!m.gas,at:performance.now()}
@@ -207,8 +223,32 @@ function input(){
  let has=(...names)=>names.some(n=>keys.has(n)||[...pointer.values()].includes(n))
  return {turn:Number(has('ArrowRight','KeyD'))-Number(has('ArrowLeft','KeyA')),gas:has('ArrowUp','KeyW'),brake:has('ArrowDown','KeyS','Space')}
 }
+function splitInfo(a,i,order){
+ let el=$('local'+i),speed=Math.round(a.v*3.6),alert=''
+ let o=obstacles.find(o=>diff(o.s,a.s)>0&&diff(o.s,a.s)<Math.max(110,a.v*2.7)&&a.x*o.side>1.2)
+ let safe=ahead(a.s).v
+ if(a.done)alert='FINISH '+format(a.done)
+ else if(a.hit>.2)alert='IMPACT'
+ else if(a.off)alert='OFF TRACK'
+ else if(a.v>safe-4&&safe<93)alert='BRAKE'
+ else if(o)alert=o.side>0?'◀ KEEP LEFT':'KEEP RIGHT ▶'
+ else if(r.time<0)alert=i?'ARROW KEYS':'W A S D'
+ el.innerHTML='<b>P'+(order.indexOf(a)+1)+' · '+clean(a.name)+'</b><div>LAP '+Math.min(r.laps,a.laps.length+1)+' / '+r.laps+' &nbsp; '+speed+' KM/H</div><strong>'+alert+'</strong>'
+}
+function showRace(now){
+ if(split){
+  const order=ranking(r)
+  for(let i=0;i<2;i++){
+   const a=r.cars[i];splitInfo(a,i,order);view.render(r,a.id,profile.cam,now/1000,a.hit,i)
+  }
+ }else view.render(r,myID,profile.cam,now/1000,local().hit)
+}
 function advance(dt,now){
  let u=input(),guest=room&&!room.host
+ if(split){
+  u={turn:+keys.has('KeyD')-keys.has('KeyA'),gas:keys.has('KeyW'),brake:keys.has('KeyS')}
+  inputs.second={turn:+keys.has('ArrowRight')-keys.has('ArrowLeft'),gas:keys.has('ArrowUp'),brake:keys.has('ArrowDown')}
+ }
  inputs[myID]=u
  if(guest&&guestState){
   let old=local();r=guestState;guestState=null;let a=local()
@@ -216,7 +256,7 @@ function advance(dt,now){
    a.x+=(old.x-a.x)*.61;a.vx+=(old.vx-a.vx)*.36;a.s+=(old.s-a.s)*.38
   }
  }
- if(guest&&now-onlineAt>13000)return fail('Lost the host connection.')
+ if(guest&&now-onlineAt>20000)return fail('Lost the host connection.')
  if(room&&room.host)for(let i in inputs)if(now-inputs[i].at>800)delete inputs[i]
  bank+=dt
  while(bank>=STEP){
@@ -238,13 +278,13 @@ function advance(dt,now){
  }
  let p=local(),order=ranking(r),elapsed=Math.max(0,r.time)
  if(!guest){
-  if(room&&order[0].done&&!finishTimer)finishTimer=r.time+60
-  if(room&&finishTimer&&r.time>=finishTimer)r.cars.forEach(a=>{if(!a.done)a.dnf=true})
+  if((room||split)&&order[0].done&&!finishTimer)finishTimer=r.time+60
+  if((room||split)&&finishTimer&&r.time>=finishTimer)r.cars.forEach(a=>{if(!a.done)a.dnf=true})
   if(r.cars.every(a=>a.done||a.dnf)){
    room?.send({type:'state',race:r,final:true});results();return
   }
  }
- if(!room&&p.done){
+ if(!room&&!split&&p.done){
   // Complete the AI classification using the very same driving model.
   let until=r.time+300
   while(r.time<until&&r.cars.some(a=>!a.done))tick(r,{})
@@ -260,12 +300,13 @@ function advance(dt,now){
  let near=Math.min(...r.cars.filter(a=>a!==p&&!a.done&&!a.dnf).map(a=>Math.abs(diff(a.s,p.s))))
  let {gear,rev}=engine(p.done?null:p,u.gas&&!u.brake,near)
  let crash=p.crashes!==lastHit
- if(crash){hit();buzz([70,35,110]);lastHit=p.crashes;signal('IMPACT',650)}
- if(p.laps.length>lapCount){
+ if(split&&r.cars[1].hit>.75&&r.cars[1].hit<=.75+dt)hit()
+ if(crash){hit();buzz([70,35,110]);lastHit=p.crashes;if(!split)signal('IMPACT',650)}
+ if(!split&&p.laps.length>lapCount){
   lapCount=p.laps.length;tone(750,.16);tone(1000,.22,.12)
   signal(p.done?'FINISH  ·  '+format(p.done):'LAP '+lapCount+'   '+format(p.laps.at(-1)),2100)
  }
- $('edge').style.opacity=Math.max(0,p.hit-.1)
+ $('edge').style.opacity=split?0:Math.max(0,p.hit-.1)
  $('pos').textContent=order.indexOf(p)+1;$('field').textContent=' / '+order.length
  $('time').textContent=format(p.done||elapsed)
  $('lap').textContent=Math.min(r.laps,p.laps.length+1)+' / '+r.laps
@@ -288,22 +329,22 @@ function advance(dt,now){
   $('list').innerHTML=order.map((a,i)=>'<div class="'+(p===a?'me':'')+'">'+(i+1)+'<i style="background:'+paints[a.paint][2]+'"></i>'+clean(a.name)+(a.done?' ✓':a.dnf?' DNF':'')+'</div>').join('')
   drawMap($('map'),r.cars)
  }
- view.render(r,myID,profile.cam,now/1000,p.hit)
+ showRace(now)
 }
 function results(){
  if(credited)return
  credited=true;mode='results';hud.hidden=true;engine(null,false);clearKeys()
- let order=ranking(r),p=local(),pos=order.indexOf(p)+1,win=p.done&&pos===1
- let award=p.done?Math.round(([100,75,55,40,30,20][pos-1]+(p.crashes?0:15))*r.laps/3*(room?1:[.75,1,1.35][profile.difficulty])):0
+ let order=ranking(r),p=local(),pos=order.indexOf(p)+1,win=split||p.done&&pos===1
+ let award=p.done&&!split?Math.round(([100,75,55,40,30,20][pos-1]+(p.crashes?0:15))*r.laps/3*(room?1:[.75,1,1.35][profile.difficulty])):0
  profile.pts+=award
  let best=Math.min(...p.laps)
- if(p.done&&(!profile.best||best<profile.best))profile.best=best
+ if(!split&&p.done&&(!profile.best||best<profile.best))profile.best=best
  save()
  let fastest=Math.min(...r.cars.flatMap(a=>a.laps))
- panel('Porto Azzurro · '+r.laps+' laps',win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
- '<div class="row"><h2>+'+award+' P</h2><span>'+p.crashes+' impacts</span></div><table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
+ panel('Porto Azzurro · '+r.laps+' laps',split?clean(order[0].name)+' wins!':win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
+ (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+p.crashes+' impacts</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
  order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile.best?format(profile.best):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room?'New room':'Race again')+'</div>',null,'finish '+(win?'win':''))
- click('again',()=>{let multi=!!room;exit();multi?friends():solo()});click('back',exit)
+ click('again',()=>{let multi=!!room||split;exit();multi?friends():solo()});click('back',exit)
  if(win){
   for(let i=0;i<115;i++){
    let el=document.createElement('i');el.className='confetti';el.style.cssText='background:'+['#ff4153','#ffe078','#3ee2f8','#fff'][i%4]+';left:'+Math.random()*100+'%;animation-delay:'+Math.random()+'s'
@@ -342,10 +383,10 @@ function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.max(0,(now-last)/1000);last=now;frame++
  if(mode==='race'&&!paused){
-  advance(Math.min(.3,dt),now)
+  advance(Math.min(.8,dt),now)
  }else if(mode==='home'||mode==='garage'){
   if(now-lastFrame>32){view.preview(preview,mode,now/1000);lastFrame=now}
- }else if(paused&&r)view.render(r,myID,profile.cam,now/1000,0)
+ }else if(paused&&r)showRace(now)
 }
 save();home()
 const query=new URL(location.href)
