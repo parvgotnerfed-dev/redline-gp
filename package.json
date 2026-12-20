@@ -1,0 +1,23 @@
+{
+  "name": "redline-gp",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test src/test.js",
+    "build": "esbuild src/deps.js --bundle --format=esm --minify --outfile=src/vendor.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/orbitron": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
+    "three": "^0.180.0"
+  }
+}
