@@ -18,7 +18,7 @@ If frame rate stays low, the game temporarily reduces the resolution of the trac
 
 ## Damage and retirement
 
-The side display shows damage, starting at 0% and reaching retirement at 100%. Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.
+The car silhouette at the lower right starts white and darkens to black at 75% damage. It turns red at 76% damage. On touch screens it sits just above the accelerator. Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.
 
 At 50% condition smoke appears. Below that threshold power and top speed gradually fall. Below 25% the exhaust catches fire. At zero the car explodes and retires (DNF), earns no points and stops interacting with traffic. Online drivers can watch the race after retiring. Keep the host tab in the foreground until results appear.
 
@@ -32,9 +32,13 @@ PeerJS uses its public signalling service to establish direct WebRTC connections
 
 ## Grand Prix
 
-Choose Rookie, Pro or Elite. The AI follows the same grip and impact rules as the player. A fixed 120 Hz simulation interpolates the exact finish-line crossing within each step and displays the result to milliseconds. Race time starts at lights out. Lap timing starts at the line. The final table includes best laps and gaps to the winner. Any remaining AI drivers are simulated to the flag when you finish.
+Choose Rookie, Pro or Elite. Each race draws five different F1 surnames for the fictional computer opponents. The starting slots and pace are shuffled independently. Elite targets roughly 1:13 and 1:16 opening laps for the front two rivals. Traffic, overtaking, damage and the rolling start on subsequent laps affect actual times.
 
-Finishing earns points based on place and distance. Higher AI difficulty and a clean run earn extra points. Spend them in Garage. The eight liveries use identical driving parameters. Your profile, points, preferences and cars are stored in this browser's local storage. Clearing site data resets them.
+The five red lights come on one second apart. Hold the throttle to build revs and launch when the lights go out after a variable hold. The host sets the same countdown for all players. The start signal, victory fanfare and individual taps as the standings appear are original effects mixed in the browser.
+
+The AI follows the same grip and impact rules as the player. A fixed 120 Hz simulation interpolates the exact finish-line crossing within each step and displays the result to milliseconds. Race time starts at lights out. Lap timing starts at the line. The final table includes best laps and gaps to the winner. Any remaining AI drivers are simulated to the flag when you finish.
+
+Finishing earns points based on place and distance. Higher AI difficulty and a clean run earn extra points. Spend them in Garage. Choose from 12 liveries and 8 steering wheels, all with identical driving parameters. Garage → Steering previews each wheel. The original Redline and the Apex wheel are free. New wheels appear on the touch control and in the cockpit. Your profile, points, preferences, wheels and cars are stored in this browser's local storage. Clearing site data resets them.
 
 ## Development
 

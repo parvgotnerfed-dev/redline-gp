@@ -154,10 +154,6 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
 .split #lights{top:28%}
 @container (max-width:750px){.split .splitHUD{top:17%;font-size:11px;padding:7px}.split .splitHUD b{font-size:17px}.split #lights{top:40%}}
 #effects{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.condition{display:flex;align-items:center;justify-content:space-between;gap:9px;font:12px Body;color:var(--health);padding:5px 9px;border-radius:4px;background:#090e1cde;margin-top:5px;white-space:nowrap;border-bottom:2px solid transparent;background-image:linear-gradient(90deg,var(--health) var(--damage),#ffffff21 var(--damage));background-position:bottom;background-repeat:no-repeat;background-size:100% 2px;background-origin:border-box}
-#hud .condition span{font:10px Body;letter-spacing:.09em;color:#c1cddd;margin:0}
-#hud .condition b{font:13px Body;color:inherit}
-.splitHUD .condition{margin:4px 0}
 @media(pointer:coarse){#touch{left:max(3%,var(--safeL));right:max(3%,var(--safeR))}}
 
 /* The hit area stays fixed while the rim turns under the driver's thumb. */
@@ -257,3 +253,89 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  .settingsPanel .actions{margin-top:6px}
  .settingsPanel .preferences .label{margin-top:6px}
 }
+
+/* Independent car and steering collections. */
+.garage{inset:14% var(--g) 3%;align-items:center}
+.shopTabs{position:absolute;top:calc(-8.7cqh);width:clamp(210px,25cqw,340px)}
+.shopTabs button{padding:8px}
+.shopFooter{margin-top:auto;max-width:100%}
+.shopFooter .row{max-width:390px;margin:auto}
+.garage .swatches{gap:clamp(8px,1.2cqw,14px)}
+.garage .paint{width:clamp(19px,5.3cqw,50px)}
+.wheelShop:before{content:"";position:absolute;inset:-20cqh -20cqw -10cqh;background:radial-gradient(ellipse at 50% 45%,#293549eb,#080c17f7 76%)}
+.wheelShop>*{position:relative}
+.wheelShop .shopTabs{position:absolute}
+.rimPreview{flex:1;min-height:0;width:70%;padding:1cqh}
+.rimPreview svg{width:100%;height:100%;stroke:none;filter:drop-shadow(0 10px 12px #0009);animation:showRim .3s ease-out}
+@keyframes showRim{from{transform:rotate(-16deg) scale(.93);opacity:.45}}
+@container (max-height:630px) and (orientation:landscape){
+ .garage{top:16%}
+ .shopTabs{top:calc(4cqh - 16cqh);width:clamp(162px,26cqw,245px)}
+ .shopTabs button{padding:5px;font-size:13px}
+ .garage h1{font-size:clamp(23px,6.5cqh,36px)}
+ .itemTitle .label{font-size:10px;margin:0}
+ .garage .swatches{margin-bottom:11px}
+ .garage .paint{height:clamp(19px,6.2cqh,30px)}
+}
+@container (max-width:730px){
+ .shopTabs{width:160px}
+ .shopTabs button{font-size:13px;padding:5px}
+ .garage .paint{width:5.5cqw}
+ .garage .swatches{gap:1.5cqw}
+}
+@container (max-width:650px){
+ .garage{top:19%}
+ .garage .shopTabs{top:-6cqh}
+ .garage .itemTitle{margin-top:1.5cqh}
+}
+@container (orientation:portrait){
+ .garage{top:21%;bottom:5%}
+ .garage .shopTabs{top:-8cqh;width:min(80cqw,300px)}
+ .garage .shopTabs button{padding:10px;font-size:15px}
+ .garage .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+ .wheelShop .swatches{grid-template-columns:repeat(4,1fr)}
+ .garage .paint{width:min(10cqw,55px)}
+ .garage .arrow{top:38%}
+}
+
+/* The condition silhouette sits above the accelerator on touch layouts. */
+#condition,#condition2{position:absolute;right:max(3%,var(--safeR));bottom:max(5%,env(safe-area-inset-bottom));height:clamp(52px,10cqh,90px);filter:drop-shadow(0 1px 2px #070913) drop-shadow(0 0 2px #050714)}
+#condition svg,#condition2 svg{height:100%;width:auto;display:block}
+#condition2{display:none}
+#hud .critical{filter:drop-shadow(0 1px 3px #2e0008) drop-shadow(0 0 5px #ff143eaa)}
+@media (min-width:951px) and (pointer:fine) and (not (any-pointer:coarse)){
+ #hud:not(.wheel):not(.manual) #dial{right:calc(max(3%,var(--safeR)) + 62px)}
+}
+#hud.wheel #condition,#hud.manual #condition{bottom:calc(max(5%,env(safe-area-inset-bottom)) + clamp(78px,15cqw,145px) + 12px)}
+@media(any-pointer:coarse),(max-width:950px){
+ #condition{bottom:calc(max(5%,env(safe-area-inset-bottom)) + clamp(78px,15cqw,145px) + 12px)}
+}
+@container (orientation:landscape) and (max-height:630px){
+ #hud:is(.wheel,.manual) #condition,#condition{height:clamp(37px,11cqh,56px);bottom:calc(max(5%,env(safe-area-inset-bottom)) + 93px)}
+ #map{width:min(115px,28cqh)}
+}
+@container (orientation:portrait){
+ #hud:is(.wheel,.manual) #condition,#condition{bottom:calc(max(5%,env(safe-area-inset-bottom)) + 22cqw + 10px)}
+}
+.split #hud #condition,.split #hud #condition2{bottom:5%;display:block}
+.split #hud #condition{right:52%}
+.split #hud #condition2{right:2%}
+
+.finish tbody tr{animation:placeRow .165s cubic-bezier(.45,0,.85,.48) backwards}
+@keyframes placeRow{from{opacity:0;transform:translateY(-15px)}70%{opacity:1}}
+@container (orientation:landscape) and (max-height:570px){
+ .finish{padding:12px 20px}
+ .finish .tag{display:none}
+ .finish h1{font-size:27px;margin:0}
+ .finish .row{position:absolute;right:20px;top:10px;font-size:12px;margin:0}
+ .finish h2{font-size:19px;margin:0}
+ .finish td,.finish th{padding:clamp(3px,.95cqh,6px) 4px}
+ .finish p,.finish .actions{margin:5px 0 0;font-size:12px}
+ .finish .actions button{min-height:33px;font-size:18px;padding:6px}
+}
+@media (prefers-reduced-motion:reduce){
+ .finish,.rimPreview svg{animation:none}
+ .finish tbody tr{animation-name:fadeRow}
+ @keyframes fadeRow{from{opacity:0}}
+}
+#bar{pointer-events:none}#bar button{pointer-events:auto}

@@ -7,7 +7,11 @@ export const paints=[
  ['Sakura','32','#ff297e','#ffeac3','#621b63',350],
  ['Laguna','44','#00cabc','#fff489','#073451',500],
  ['Aurum','01','#f4b63e','#ffec9c','#191921',750],
- ['Eclipse','99','#232333','#a47aff','#090912',1000]
+ ['Eclipse','99','#232333','#a47aff','#090912',1000],
+ ['Daybreak','12','#ffd537','#132450','#09204c',90],
+ ['Ultraviolet','65','#c2a4ff','#ff408b','#30136e',180],
+ ['Tidal','28','#0254c2','#19ffbd','#002457',310],
+ ['Obsidian','56','#15161f','#f54154','#fde3a4',680]
 ]
 export const vec=(...args)=>new T.Vector3(...args)
 export function tex(w,h,draw){

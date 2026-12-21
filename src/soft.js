@@ -2,8 +2,8 @@ import {width as screenW,height as screenH} from './display.js?v=7'
 // When WebGL2 is unavailable, rasterise the same car meshes into reusable CPU buffers.
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
-import {car,paints,vec} from './car.js?v=2'
-import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=5'
+import {car,paints,vec} from './car.js?v=8'
+import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=8'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
 export function paintCar(id,angle,rear=false,scale=1){
@@ -104,7 +104,7 @@ export class Soft{
   ellipse(g,0,0,w*.5,w*.5,grad);g.restore()
   g.drawImage(img,x-w/2,y-h/2,w,h)
  }
- start(cars){this.key=null;for(let p of cars)sprite(p.paint)}
+ start(cars,image){this.rim=image;this.key=null;for(let p of cars)sprite(p.paint)}
  render(r,id,pilot,t,shake,side=null,surge=0){
   if(side!==null){
    const w=this.el.width/2,h=this.el.height
@@ -197,11 +197,11 @@ export class Soft{
   if(!pilot){
    let w=Math.min(H*.57,W*.77)*(1-surge*.024)
    vehicle(p,W*.5,H*.846,w)
-  }else cockpit(g,W,H,p)
+  }else cockpit(g,W,H,p,this.rim)
   if(side!==null)g.restore()
  }
 }
-function cockpit(g,w,h,p){
+function cockpit(g,w,h,p,rim){
  const col=paints[p.paint][2],x=w*.5,y=h*.85,s=Math.min(w/870,h/440)
  g.save();g.translate(x,y);g.scale(s,s)
  for(let side of [-1,1]){
@@ -214,7 +214,9 @@ function cockpit(g,w,h,p){
   g.restore()
  }
  g.fillStyle='#10121a';g.fillRect(-6,-116,12,96)
- g.rotate(p.steer*.33);g.fillStyle='#0c0f19';g.beginPath();g.roundRect(-105,-54,210,152,41);g.fill()
+ g.rotate(p.steer*.33)
+ if(rim?.naturalWidth){g.drawImage(rim,-102,-91,204,204);g.restore();return}
+ g.fillStyle='#0c0f19';g.beginPath();g.roundRect(-105,-54,210,152,41);g.fill()
  for(let i=-5;i<=5;i++)ellipse(g,i*10,-39,3.4,3.4,i>3?'#fc2955':'#44ffb8')
  for(let i of [-1,1])for(let j=0;j<3;j++)ellipse(g,75*i,-24+j*20,6,6,['#21a7ef','#f75b46','#f8ce45'][j])
  g.restore()

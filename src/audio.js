@@ -35,10 +35,10 @@ export function hit(){
  if(!ctx)return
  let a=loop(noise,.85,1,920);a.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.37);a.node.stop(ctx.currentTime+.4);tone(58,.57,0,.44,'triangle')
 }
-export function engine(p,gas,nearest=100,surge=0){
+export function engine(p,gas,nearest=100,surge=0,grid=false){
  let speed=(p?.v||0)*3.6,threshold=[0,87,124,160,199,236,273,307,340],gear=1
  while(gear<8&&speed>threshold[gear])gear++
- const rev=gear===1?.29+.71*speed/87:.74+.26*(speed-threshold[gear-1])/(threshold[gear]-threshold[gear-1])
+ const rev=grid&&gas?.72+.028*Math.sin((ctx?.currentTime||0)*39):gear===1?.29+.71*speed/87:.74+.26*(speed-threshold[gear-1])/(threshold[gear]-threshold[gear-1])
  if(ctx&&layers.length){
   const set=(a,v,s=.047)=>a.setTargetAtTime(v,ctx.currentTime,s)
   layers.forEach(({node,gain},i)=>{
@@ -46,7 +46,7 @@ export function engine(p,gas,nearest=100,surge=0){
    set(gain,p?(i?.75:.59)*(gas?1:.55)*(1+surge*(i?.23:.12)):0)
   })
   set(other.gain,p?Math.max(0,.29-nearest*.012):0)
-  set(other.node.playbackRate,.85+rev*.32)
+  set(other.node.playbackRate,grid?.85+.11*Math.sin(ctx.currentTime*5):.85+rev*.32)
   set(whoosh.gain,p?.off?.31:(p?.v||0)*.00083)
  }
  return {gear,rev}
@@ -62,5 +62,46 @@ export function explosion(){
  for(let [freq,dur,vol] of [[4400,.23,.65],[480,1.95,1.2]]){
   let band=loop(noise,vol,.78,freq)
   band.gain.exponentialRampToValueAtTime(.0005,t+dur);band.node.stop(t+dur+.02)
+ }
+}
+
+// A short, sustained two-part signal cuts through the engines on the grid.
+export function gridSignal(go){
+ if(!ctx||!on)return
+ const t=ctx.currentTime,end=t+(go?.44:.19)
+ for(const [multiple,level] of [[1,.23],[2,.055],[3,.022]]){
+  const osc=ctx.createOscillator(),amp=ctx.createGain()
+  osc.frequency.value=(go?1046:523)*multiple
+  amp.gain.setValueAtTime(0,t)
+  amp.gain.linearRampToValueAtTime(level,t+.005)
+  amp.gain.setValueAtTime(level*.9,end-.035)
+  amp.gain.exponentialRampToValueAtTime(.0001,end)
+  osc.connect(amp);amp.connect(out);osc.start(t);osc.stop(end)
+ }
+}
+export function resultTap(){
+ if(!ctx||!on)return
+ const t=ctx.currentTime,click=loop(noise,.19,1,3700)
+ click.gain.exponentialRampToValueAtTime(.0001,t+.044)
+ click.node.stop(t+.05)
+ tone(155,.115,0,.32,'triangle')
+}
+export function victory(){
+ if(!ctx||!on)return
+ // Short layered fanfare over a passing car, fading under the results.
+ const t=ctx.currentTime
+ if(sample){
+  const pass=loop(sample,.001,.68)
+  pass.node.playbackRate.exponentialRampToValueAtTime(1.36,t+.48)
+  pass.node.playbackRate.exponentialRampToValueAtTime(.64,t+1.44)
+  pass.gain.linearRampToValueAtTime(.39,t+.4)
+  pass.gain.exponentialRampToValueAtTime(.001,t+1.5)
+  pass.node.stop(t+1.51)
+ }
+ for(const [at,notes] of [[0,[196,392]],[.14,[294,587]],[.29,[392,784]],[.55,[261.63,392,523.25,659.25,1046.5]]]){
+  for(const hz of notes){
+   tone(hz,at<.5?.46:1.6,at,.146,'triangle')
+   tone(hz*1.005,at<.5?.35:1.2,at+.01,.061)
+  }
  }
 }

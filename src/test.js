@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,ai} from './sim.js'
+import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,ai,opponents} from './sim.js'
 import {Wheel} from './wheel.js'
 import {Throttle} from './throttle.js'
 
@@ -28,7 +28,7 @@ test('impacts cost speed, a clear pass costs nothing',()=>{
  }
 })
 test('all paints have identical performance',()=>{
- let cars=Array.from({length:8},(_,i)=>driver(i,'P',i,0))
+ let cars=Array.from({length:12},(_,i)=>driver(i,'P',i,0))
  for(let i=0;i<4000;i++)for(let p of cars)move(p,{gas:true,turn:Math.sin(i*.002)},STEP,i*STEP,3)
  assert.equal(new Set(cars.map(p=>p.s)).size,1)
 })
@@ -155,4 +155,43 @@ test('coasting, a brake tap, and impacts suppress the throttle cue',()=>{
  assert.equal(t.update(.1,p,gas),0)
  t.update(.2,p,brake)
  assert.equal(t.update(.1,{...p,hit:.2},gas),0)
+})
+
+function seededGrid(seed,level=2,playerPace=1.18){
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const p=driver('you','Verstappen',11,0,playerPace)
+ return {cars:[p,...opponents(p,level,12,random)],time:0,laps:1}
+}
+test('driver names are unique and grid positions do not determine race pace',()=>{
+ const leaders=new Set(),slots=new Set()
+ for(let i=0;i<32;i++){
+  const {cars}=seededGrid(i)
+  assert.equal(new Set(cars.map(p=>p.name)).size,6)
+  const best=cars.slice(1).sort((a,b)=>b.bot-a.bot)[0]
+  leaders.add(best.name);slots.add(best.id)
+ }
+ assert.ok(leaders.size>3&&slots.size>3)
+})
+test('Elite opening laps put the leaders around 1:13 and 1:16 in traffic',()=>{
+ const means=[0,0],winners=new Set()
+ for(let i=0;i<8;i++){
+  const r=seededGrid(i)
+  while(r.time<110&&r.cars.some(a=>!a.done))tick(r,{})
+  const bots=ranking(r).filter(a=>a.id!=='you')
+  assert.ok(bots.every(p=>p.done&&p.laps.length===1))
+  winners.add(bots[0].name)
+  means.forEach((_,j)=>means[j]+=bots[j].laps[0]/8)
+ }
+ console.log('Elite opening laps',means)
+ assert.ok(winners.size>1)
+ assert.ok(means[0]>72&&means[0]<75)
+ assert.ok(means[1]>75&&means[1]<78)
+})
+test('all five rivals get past a stationary grid car at each difficulty',()=>{
+ for(let level=0;level<3;level++){
+  const r=seededGrid(430,level,0)
+  while(r.time<125&&r.cars.slice(1).some(a=>!a.done))tick(r,{})
+  assert.ok(r.cars.slice(1).every(p=>p.done))
+  assert.equal(r.cars[0].s,-8)
+ }
 })

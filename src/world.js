@@ -1,7 +1,7 @@
 import {width as screenW,height as screenH} from './display.js?v=7'
 import * as T from './vendor.js'
-import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=5'
-import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=2'
+import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=8'
+import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=8'
 
 const pi=Math.PI,TAU=pi*2
 const environment=studio()
@@ -63,6 +63,18 @@ function scorch(root){
   else o.material=charred
  })
 }
+// A shared material per wheel avoids decoding or uploading it every frame.
+const wheelMaterials=new WeakMap(),wheelFace=new T.PlaneGeometry(.385,.385)
+function fitWheel(group,image){
+ if(!wheelMaterials.has(image)){
+  const map=new T.CanvasTexture(image)
+  map.colorSpace=T.SRGBColorSpace
+  if(!image.complete)image.addEventListener('load',()=>map.needsUpdate=true,{once:true})
+  wheelMaterials.set(image,flat('white',{map,alphaTest:.45}))
+ }
+ group.clear()
+ mesh(group,wheelFace,wheelMaterials.get(image),0,0,.034).rotation.x=-.34
+}
 export class View{
  constructor(el){
   this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:true,powerPreference:'high-performance'})
@@ -98,11 +110,12 @@ export class View{
   c.setViewOffset(screenW,screenH,screenW*(narrow||garage?0:-.153),screenH*(narrow?(garage?.056:.145):(garage?.032:-.012)),screenW,screenH)
   this.gl.render(this.scene,c)
  }
- start(cars){
+ start(cars,image){
   if(!this.world)this.world=createWorld()
   if(this.cars)this.cars.forEach(({root})=>root.removeFromParent())
   this.cars=cars.map(p=>{
    const root=new T.Group(),near=car(p.paint,true),far=distantCar(p.paint)
+   if(image)fitWheel(near.getObjectByName("steering"),image)
    root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
    return {root,near,far,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
   })

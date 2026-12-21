@@ -54,26 +54,88 @@ export function ahead(s){
  return {v,d,side}
 }
 export const driver=(id,name,paint,slot,bot=0)=>({id,name,paint,bot,s:-8-Math.floor(slot/2)*8,x:slot%2?2.55:-2.55,v:0,vx:0,steer:0,hit:0,crashes:0,damage:0,impact:0,wreck:null,done:0,laps:[],line:null,off:false,dnf:false})
-export function ai(p,all,t){
- let speed=p.bot,aim=2.7*Math.sin(p.s*.009+p.bot*100)+.65*Math.cos(t*.3),target=TOP*speed
- for(let j=0;j<245;j+=7){
-  let k=at(Math.round(p.s+j)).curve
-  target=Math.min(target,Math.sqrt((limit(k)*speed)**2+48*Math.max(0,j-13)))
+// Pace sets a driver's willingness to carry speed over the steady-state
+// corner limit. Every driver still has to steer, brake and find grip in move().
+export const fieldPace=[
+ [.81,.795,.78,.765,.75],
+ [1.055,1.035,1.015,.995,.975],
+ [1.285,1.145,1.055,.98,.93]
+]
+const names=['Verstappen','Hamilton','Leclerc','Norris','Piastri','Alonso','Russell','Sainz','Gasly','Albon','Bottas','Pérez','Hülkenberg','Tsunoda','Ocon','Antonelli']
+function shuffle(items,random){
+ const pool=items.slice()
+ for(let i=pool.length-1;i>0;i--){
+  const j=Math.floor(random()*(i+1))
+  ;[pool[i],pool[j]]=[pool[j],pool[i]]
  }
+ return pool
+}
+export function opponents(player,level,paintCount,random=Math.random){
+ const grid=shuffle(names.filter(n=>n.toLowerCase()!==player.name.toLowerCase()),random)
+ // Qualifying order and race pace are independent. Draw form only once,
+ // so passing the player never changes a rival's speed.
+ return shuffle(fieldPace[level],random).map((pace,i)=>{
+  const form=(Math.floor(random()*5)-2)*.006
+  return driver('bot'+i,grid[i],(player.paint+i+1)%paintCount,i+1,pace+form)
+ })
+}
+const plans=new Map()
+function plan(pace){
+ // Work backward from each apex using v² = u² + 2as. A second lap
+ // propagates the braking envelope through the start/finish seam.
+ const speeds=new Float32Array(L)
+ const braking=pace>1.1?31:26
+ let v=TOP
+ for(let i=2*L-1;i>=0;i--){
+  const s=i%L
+  v=Math.min(TOP,limit(track[s].curve)*pace,Math.sqrt(v*v+2*braking))
+  speeds[s]=v
+ }
+ plans.set(pace,speeds)
+ return speeds
+}
+const racingLine=track.map((_,i)=>{
+ const k=at(i+33).curve+at(i+65).curve+at(i+97).curve
+ return clamp(k*150,-4.15,4.15)
+})
+export function ai(p,all,t){
+ const pace=p.bot,s=Math.round(p.s),index=(s%L+L)%L
+ const speeds=plans.get(pace)||plan(pace)
+ let target=speeds[(index+6)%L]
+ let aim=racingLine[index]+.55*Math.sin(t*.57+pace*96)
+ let barrier=0
  for(let o of obstacles){
   let d=diff(o.s,p.s)
-  if(d<155&&d>-20){let weight=clamp((155-d)/80,0,1);aim+=( -o.side*2.25-aim)*weight}
- }
- for(let b of all){
-  if(b===p||b.done||b.dnf)continue
-  let d=diff(b.s,p.s)
-  if(d>0&&d<33&&Math.abs(b.x-aim)<2.35){
-   aim=b.x+(b.x>0?-3.2:3.2)
-   if(d<10&&Math.abs(b.x-p.x)<2.1)target=Math.min(target,b.v*.96)
+  if(d<168&&d>-15){
+   barrier=o.side
+   aim+=(-barrier*2.7-aim)*clamp((168-d)/90,0,1)
   }
  }
+ // Look further ahead when catching a slower car. Avoid crossing in
+ // front of it until the rear axle has cleared its nose.
+ let nearest=Infinity,pass=aim
+ for(let b of all){
+  if(b===p||b.done||b.dnf)continue
+  const d=diff(b.s,p.s),closing=Math.max(0,p.v-b.v),gap=p.x-b.x
+  if(t>.35&&d>0&&d<11&&b.v<2&&Math.abs(gap)<2.2){
+   // Leave the grid around a stalled car, away from the adjacent row.
+   pass=b.x+(Math.abs(gap)>.4?Math.sign(gap):b.x<0?-1:1)*3.6
+   target=Math.min(target,5)
+   break
+  }
+  if(d<-5||d>32+closing*1.45||Math.abs(d)>=nearest)continue
+  if(Math.abs(b.x-aim)<2.5||gap*(aim-b.x)<0||Math.abs(gap)<2.1&&d>0&&closing>1){
+   let side=Math.abs(gap)>.7?Math.sign(gap):b.x>0?-1:1
+   if(Math.abs(b.x+side*3)>6.7||barrier*(b.x+side*3)>1.4)side=-side
+   pass=b.x+side*3.4
+   nearest=Math.abs(d)
+  }
+  if(d>3.6&&d<10+closing*.22&&Math.abs(gap)<2.15&&closing>1)target=Math.min(target,Math.max(2,b.v*.98))
+ }
+ aim=pass
+ if(barrier&&aim*barrier>1.5)aim=1.5*barrier
  let k=at(Math.round(p.s+3+p.v*.11)).curve,force=k*p.v*p.v
- let a=clamp((aim-p.x)*4.6-p.vx*3.2,-18,18)
+ let a=clamp((clamp(aim,-6.5,6.5)-p.x)*5.6-p.vx*3.2,-18,18)
  return {gas:p.v<target+.1,brake:p.v>target+1,turn:clamp((a+force*.48)/grip(p.v),-1,1)}
 }
 // A glancing hit uses closing speed. Bodywork absorbs knocks below 65 km/h.
@@ -144,6 +206,9 @@ export function tick(r,inputs,dt=STEP){
   if(gap>3.6){
    if(a.v-b.v>4)crash(a,.55,r.time,a.v-b.v)
    if(a.dnf)continue
+   // At walking pace a turned front tyre can slide clear of a stopped
+   // rear wing. Without this both speeds lock to zero indefinitely.
+   if(a.v>0&&a.v<3&&b.v<1&&Math.abs(a.steer)>.2)a.x+=a.steer*dt*1.8
    a.v=Math.min(a.v,b.v*.97)
    a.s-=Math.min(.22,4.95-gap)
   }else if(gap>0||a.id<b.id){
