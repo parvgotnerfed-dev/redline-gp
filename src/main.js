@@ -44,7 +44,8 @@ try{const canvas=$('screen')
 if(!Number.isInteger(profile.skin)||!skins[profile.skin])profile.skin=0
 $('wheel').innerHTML=skinSVG(profile.skin,'touch')
 cockpitWheel(profile.skin)
-let split=false
+let split=false,watchID=null
+const ready=new Set()
 const effects=new Effects($('effects')),exploded=new Set()
 let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,guestState=null,onlineAt=0,hostReady=false
 const keys=new Set(),pointer=new Map(),wheel=new Wheel($('wheel'),()=>rotated)
@@ -207,16 +208,21 @@ function friends(key=''){
   profile.name=clean($('name').value);save()
   panel('Local · '+distance(),'Split-screen',
     '<div class="row"><h2>Left · '+profile.name+'</h2><b>W A S D</b></div><div class="row"><h2>Right · Player 2</h2><b>Arrow keys</b></div><p>First across the line wins. The second driver has 60 seconds to finish. Both cars share the camera setting.</p><div class="actions">'+btn('cancel','Back','secondary')+btn('local','Start race')+'</div>')
-  click('cancel',friends);click('local',()=>{
-   split=true;document.body.classList.add('split')
-   start({cars:[{...driver('you',profile.name,profile.paint,0),rim:profile.rim},driver('second','Player 2',profile.paint===1?0:1,1)],...gridClock(),laps:profile.laps})
-  })
+  click('cancel',friends);click('local',startSplit)
  })
  click('host',()=>join(true));click('join',()=>join(false))
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
 }
+function startSplit(){
+ split=true;document.body.classList.add('split')
+ start({cars:[{...driver('you',profile.name,profile.paint,0),rim:profile.rim},driver('second','Player 2',profile.paint===1?0:1,1)],...gridClock(),laps:profile.laps})
+}
 function fail(message){
- if(mode==='results'){room?.close();room=null;return}
+ if(mode==='results'){
+  room?.close();room=null
+  $('again').disabled=true;label('again','Room closed')
+  notify(message);return
+ }
  exit();panel('Multiplayer','Connection lost','<p>'+message+'</p><p class="muted">Make sure the host is still in the lobby. If this network blocks direct connections, you can also race on one keyboard.</p><div class="actions">'+btn('retry','Multiplayer')+'</div>');click('retry',friends)
 }
 function exit(){
@@ -234,12 +240,47 @@ function roster(){
   let link=new URL(location.href);link.searchParams.set('room',room.key)
   try{await navigator.clipboard.writeText(link.href);notify('Invite link copied')}catch{notify('Share code '+room.key)}
  })
- if(is)click('launch',()=>{
-  if(players.length<2)return
-  let grid=players.map((a,i)=>({...driver(a.id,a.name,a.paint,i),rim:a.rim}))
-  let race={cars:grid,laps:profile.laps,...gridClock()}
-  start(race);room.send({type:'start',race})
+ if(is)click('launch',launch)
+}
+function launch(){
+ if(!room?.host||players.length<2)return
+ const cars=players.map((a,i)=>({...driver(a.id,a.name,a.paint,i),rim:a.rim}))
+ const race={cars,laps:profile.laps,round:(r?.round??0)+1,...gridClock()}
+ start(race);room.send({type:'start',race})
+}
+function showVotes(){
+ if(!r.round){
+  $('again').disabled=true;label('again','Host needs update')
+  return
+ }
+ const voted=ready.has(myID),alone=players.length<2
+ const button=$('again')
+ button.disabled=alone
+ button.setAttribute('aria-pressed',String(voted))
+ button.title=voted?'Cancel rematch vote':'Vote to race again'
+ label('again',alone?'No rivals left':(voted?'Ready':'Rematch')+' · '+ready.size+'/'+players.length)
+ const order=ranking(r)
+ overlay.querySelectorAll('tbody tr').forEach((row,i)=>{
+  row.classList.toggle('ready',ready.has(order[i].id))
  })
+}
+// Only the host counts votes. Losing a peer must not strand a ready grid.
+function syncVotes(){
+ if(players.length>=2&&players.every(a=>ready.has(a.id)))return launch()
+ room.send({type:'votes',round:r.round,ids:players.map(a=>a.id),ready:[...ready]})
+ showVotes()
+}
+function rematch(){
+ if(split)return startSplit()
+ if(!room){exit();solo();return}
+ const vote=!ready.has(myID)
+ if(room.host){
+  if(vote)ready.add(myID);else ready.delete(myID)
+  syncVotes()
+ }else{
+  $('again').disabled=true
+  room.send({type:'vote',round:r.round,vote})
+ }
 }
 function receive(m,id,wire){
  if(!room)return
@@ -249,7 +290,9 @@ function receive(m,id,wire){
   if(m.type==='connect'&&!host){myID=room.id;room.send({type:'hello',name:profile.name,paint:profile.paint,rim:profile.rim})}
   if(m.type==='lost'&&host){
    players=players.filter(a=>a.id!==id)
-   if(!r)roster()
+   ready.delete(id)
+   if(mode==='results')syncVotes()
+   else if(!r)roster()
    else{let p=r.cars.find(a=>a.id===id);if(p&&!p.done)p.dnf=true}
   }
   return
@@ -263,7 +306,11 @@ function receive(m,id,wire){
    if(players.some(a=>a.name===name))name=name.slice(0,11)+' '+(players.length+1)
    players.push({id,name,paint,rim:rimID(m.rim)});roster()
   }
-  if(m.type==='input'&&r&&players.some(a=>a.id===id)){
+  if(m.type==='vote'&&mode==='results'&&m.round===r.round&&players.some(a=>a.id===id)){
+   if(m.vote===true)ready.add(id);else ready.delete(id)
+   syncVotes()
+  }
+  if(m.type==='input'&&mode==='race'&&(m.round??1)===r.round&&players.some(a=>a.id===id)){
    inputs[id]={turn:clamp(+m.turn||0,-1,1),brake:!!m.brake,gas:!!m.gas,at:performance.now()}
   }
  }else{
@@ -271,11 +318,18 @@ function receive(m,id,wire){
   if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[1,3,5,8].includes(m.laps)){
    players=m.players.slice(0,6).map(a=>({...a,rim:rimID(a.rim),paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster()
   }
-  if(m.type==='start'&&!r&&Array.isArray(m.race?.cars)&&m.race.cars.length<=6&&m.race.cars.some(a=>a.id===myID)&&m.race.cars.every(a=>Number.isInteger(a.paint)&&paints[a.paint])&&[1,3,5,8].includes(m.race.laps)){
+  if(m.type==='votes'&&mode==='results'&&m.round===r.round&&Array.isArray(m.ids)&&Array.isArray(m.ready)){
+   players=players.filter(a=>m.ids.includes(a.id))
+   ready.clear()
+   for(const a of players)if(m.ready.includes(a.id))ready.add(a.id)
+   showVotes()
+  }
+  if(m.type==='start'&&(!r||mode==='results'&&m.race?.round===r.round+1)&&Array.isArray(m.race?.cars)&&m.race.cars.length<=6&&m.race.cars.some(a=>a.id===myID)&&m.race.cars.every(a=>Number.isInteger(a.paint)&&paints[a.paint])&&[1,3,5,8].includes(m.race.laps)){
    for(const a of m.race.cars)a.rim=rimID(a.rim)
+   players=players.filter(a=>m.race.cars.some(c=>c.id===a.id))
    start(m.race)
   }
-  if(m.type==='state'&&r&&mode==='race'&&Array.isArray(m.race?.cars)&&m.race.cars.length===r.cars.length&&m.race.cars.every((a,i)=>a.id===r.cars[i].id&&a.paint===r.cars[i].paint&&rimID(a.rim)===r.cars[i].rim)&&m.race.laps===r.laps){
+  if(m.type==='state'&&r&&mode==='race'&&m.race?.round===r.round&&Array.isArray(m.race?.cars)&&m.race.cars.length===r.cars.length&&m.race.cars.every((a,i)=>a.id===r.cars[i].id&&a.paint===r.cars[i].paint&&rimID(a.rim)===r.cars[i].rim)&&m.race.laps===r.laps){
    onlineAt=performance.now()
    for(const a of m.race.cars)a.rim=rimID(a.rim)
    guestState=m.race
@@ -292,12 +346,12 @@ outline.width=422;outline.height=380
  g.beginPath();for(let i=0;i<L;i+=12)g.lineTo(...coord(track[i]));g.closePath()
  g.lineJoin='round';g.lineWidth=17;g.strokeStyle='#0d1725ab';g.stroke();g.lineWidth=7;g.strokeStyle='#fbfdff';g.stroke()
 }
-function drawMap(c,cars=[]){
+function drawMap(c,cars=[],focus=myID){
  const g=c.getContext('2d')
  g.clearRect(0,0,c.width,c.height);g.drawImage(outline,0,0)
- for(let a of [...cars].sort((a,b)=>Number(a.id===myID)-Number(b.id===myID))){
+ for(let a of [...cars].sort((a,b)=>Number(a.id===focus)-Number(b.id===focus))){
   if(a.dnf)continue
-  g.beginPath();g.arc(...coord(point(a.s)),a.id===myID?14:10,0,Math.PI*2);g.fillStyle=a.id===myID?'#56fff0':paints[a.paint][2];g.fill();g.lineWidth=4;g.strokeStyle='#090819';g.stroke()
+  g.beginPath();g.arc(...coord(point(a.s)),a.id===focus?14:10,0,Math.PI*2);g.fillStyle=a.id===focus?'#56fff0':paints[a.paint][2];g.fill();g.lineWidth=4;g.strokeStyle='#090819';g.stroke()
  }
 }
 function signal(msg,duration=1050){
@@ -328,6 +382,7 @@ function gridClock(){
 }
 function start(race){
  if(!room||room.host)immersive()
+ ready.clear();watchID=null;setSpectator(null);clearTimeout(signalTimer)
  syncSteering();nextMap=sampleTime=sampleFrames=fastWindows=0
  r=race;inputs={};guestState=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
  bank=0;light=-1;stamp=0;finishTimer=0;onlineAt=performance.now()
@@ -376,11 +431,12 @@ function condition(a,id){
   <path d="M18 39Q22 34 26 39L25 49L22 55L19 49Z" fill="#101524" stroke="#8290a6" stroke-width="1.1"/>
  </svg>`
 }
-function splitInfo(a,i,order){
+function splitInfo(a,i,order,watching){
  let el=$('local'+i),speed=Math.round(a.v*3.6),alert=''
  let o=obstacles.find(o=>diff(o.s,a.s)>0&&diff(o.s,a.s)<Math.max(110,a.v*2.7)&&a.x*o.side>1.2)
  let safe=ahead(a.s).v
- if(a.dnf)alert='OUT · DNF'
+ if(watching)alert='OUT · SPECTATING'
+ else if(a.dnf)alert='OUT · DNF'
  else if(a.done)alert='FINISH '+format(a.done)
  else if(a.hit>.2)alert='IMPACT'
  else if(a.off)alert='OFF TRACK'
@@ -390,24 +446,55 @@ function splitInfo(a,i,order){
  condition(a,i?'condition2':'condition')
  markup(el,'<b>P'+(order.indexOf(a)+1)+' · '+clean(a.name)+'</b><div>LAP '+Math.min(r.laps,a.laps.length+1)+' / '+r.laps+' &nbsp; '+speed+' KM/H</div><strong>'+alert+'</strong>')
 }
-function showRace(now){
+const racing=a=>!a.done&&!a.dnf
+const canWatch=p=>p.dnf&&blastAge(p,r.time)>2.45
+function cycleDriver(step){
+ if(!watchID||mode!=='race')return
+ const live=r.cars.filter(racing)
+ if(live.length<2)return
+ const i=live.findIndex(a=>a.id===watchID)
+ watchID=live[(i+step+live.length)%live.length].id
+ nextMap=0
+}
+function setSpectator(target,canSwitch=false){
+ const active=!!target
+ if($('spectator').hidden===active){
+  clearKeys()
+  clearTimeout(signalTimer);$('signal').textContent=''
+  hud.classList.toggle('watching',active)
+  $('spectator').hidden=!active
+  nextMap=0
+ }
+ if(!target)return
+ label('watched',clean(target.name))
+ for(const id of ['watchPrev','watchNext'])if($(id).hidden===canSwitch)$(id).hidden=!canSwitch
+}
+function follow(p,order){
+ if(!room||(!watchID&&!canWatch(p)))return p
+ const live=order.filter(racing)
+ // Stay on the final crash until results arrive if nobody else is moving.
+ const target=live.find(a=>a.id===watchID)||live[0]||order.find(a=>a.id===watchID&&blastAge(a,r.time)<=2.45)
+ watchID=target?.id??null
+ setSpectator(target,live.length>1)
+ return target||p
+}
+function showRace(now,focus=local()){
  const active=effects.begin(r)
- function camera(p,side){
+ function camera(p,side,alternate=false){
   let age=blastAge(p,r.time),burn=p.wreck!=null
   let shake=burn?Math.max(0,1.3-age*2.2):p.hit
-  const surge=reduceMotion.matches||(!split&&p!==local())?0:throttle[side??0].value
-  view.render(r,p.id,!burn&&profile.cam,now/1000,shake,side,surge)
+  const surge=reduceMotion.matches||alternate||(!split&&p!==local())?0:throttle[side??0].value
+  view.render(r,p.id,!burn&&(alternate?!profile.cam:profile.cam),now/1000,shake,side,surge)
   if(active)effects.viewport(r,side,view.anchors||[])
  }
  if(split){
   const order=ranking(r)
   for(let i=0;i<2;i++){
-   const a=r.cars[i];splitInfo(a,i,order);camera(a,i)
+   const a=r.cars[i],other=r.cars[1-i],watching=canWatch(a)&&racing(other)
+   const subject=watching?other:a
+   splitInfo(subject,i,order,watching);camera(subject,i,watching)
   }
- }else{
-  let p=local(),watch=p.dnf&&blastAge(p,r.time)>2.45&&room&&ranking(r).find(a=>!a.done&&!a.dnf)
-  camera(watch||p,null)
- }
+ }else camera(focus,null)
 }
 function advance(dt,now){
  let u=input(),guest=room&&!room.host
@@ -442,7 +529,9 @@ function advance(dt,now){
   bank-=STEP
  }
  if(room&&now-stamp>=40){
-  room.send(guest?{type:'input',...u}:{type:'state',race:r});stamp=now
+  if(!guest)room.send({type:'state',race:r})
+  else if(!local().dnf&&!local().done)room.send({type:'input',round:r.round,...u})
+  stamp=now
  }
  let p=local(),order=ranking(r),elapsed=Math.max(0,r.time)
  if(!guest){
@@ -466,16 +555,18 @@ function advance(dt,now){
   if(count>0)gridSignal(count===6)
   if(count===6){signal('GO!',750);buzz(65)}
  }
- let near=Math.min(...r.cars.filter(a=>a!==p&&!a.done&&!a.dnf).map(a=>Math.abs(diff(a.s,p.s))))
+ const focus=follow(p,order)
+ const soundCar=split&&canWatch(p)&&racing(r.cars[1])?r.cars[1]:focus
+ let near=Math.min(...r.cars.filter(a=>a!==soundCar&&racing(a)).map(a=>Math.abs(diff(a.s,soundCar.s))))
  const surge=throttle[0].update(dt,r.time>0?p:null,u)
  if(split)throttle[1].update(dt,r.time>0?r.cars[1]:null,inputs.second)
- let {gear,rev}=engine(p.done||p.dnf?null:p,u.gas&&!u.brake,near,surge,r.time<0)
+ let {gear,rev}=engine(racing(soundCar)?soundCar:null,soundCar===p&&u.gas&&!u.brake,near,soundCar===p?surge:0,r.time<0)
  for(let car of r.cars){
   if(car.wreck==null||exploded.has(car.id))continue
   exploded.add(car.id)
-  if(car===p||split||Math.abs(diff(car.s,p.s))<38)explosion()
+  if(car===p||split||Math.abs(diff(car.s,focus.s))<38)explosion()
   if(car===p||split)buzz([130,65,100])
-  if(car===p&&!split)signal('CAR RETIRED',1900)
+  if(car===p&&!split&&!watchID)signal('CAR RETIRED',1900)
  }
  let crash=p.crashes!==lastHit
  if(split&&!r.cars[1].dnf&&r.cars[1].hit>.75&&r.cars[1].hit<=.75+dt)hit()
@@ -487,20 +578,22 @@ function advance(dt,now){
   lapCount=p.laps.length;tone(750,.16);tone(1000,.22,.12)
   signal(p.done?'FINISH  ·  '+format(p.done):'LAP '+lapCount+'   '+format(p.laps.at(-1)),2100)
  }
- $('time').textContent=format(p.done||p.wreck||elapsed)
- label('lap',Math.min(r.laps,p.laps.length+1)+' / '+r.laps)
+ $('time').textContent=format(focus.done||focus.wreck||elapsed)
+ label('lap',Math.min(r.laps,focus.laps.length+1)+' / '+r.laps)
  if(split)return showRace(now)
+ // Keep awards, controls and impacts tied to the local driver above.
+ updateHUD(focus,order,gear,rev,now)
+ showRace(now,focus)
+}
+function updateHUD(p,order,gear,rev,now){
  $('edge').style.opacity=Math.max(0,p.hit-.1)
  label('pos',p.dnf?'OUT':order.indexOf(p)+1);label('field',' / '+order.length)
  condition(p,'condition')
  label('speed',Math.round(p.v*3.6));label('gear',gear)
  $('leds').style.setProperty('--cut',100-rev*100+'%')
  let advice='',color='white'
- if(p.dnf){
-  let watching=order.find(a=>!a.done&&!a.dnf)
-  advice=room&&watching&&blastAge(p,r.time)>2.45?'OUT · WATCHING '+clean(watching.name):'OUT · DNF'
-  color='#ff886c'
- }
+ if(p.dnf){advice='OUT · DNF';color='#ff886c'}
+ else if(watchID)advice=''
  else if(p.done){advice='FINISHED · WAITING FOR DRIVERS'}
  else if(r.time<0)advice=profile.wheel||coarse.matches?'HOLD GAS TO LAUNCH':'HOLD ↑ OR W TO LAUNCH'
  else{
@@ -518,9 +611,8 @@ function advance(dt,now){
  if(now>=nextMap){
   nextMap=now+80
   markup($('list'),order.map((a,i)=>'<div class="'+(p===a?'me':'')+'">'+(i+1)+'<i style="background:'+paints[a.paint][2]+'"></i>'+clean(a.name)+(a.done?' ✓':a.dnf?' DNF':'')+'</div>').join(''))
-  drawMap($('map'),r.cars)
+  drawMap($('map'),r.cars,p.id)
  }
- showRace(now)
 }
 function results(){
  if(credited)return
@@ -534,8 +626,9 @@ function results(){
  let fastest=Math.min(...r.cars.flatMap(a=>a.laps))
  panel('Porto Azzurro · '+lapLabel(r.laps),split?(win?clean(order[0].name)+' wins!':'No finishers'):win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
  (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+(p.wreck!=null?'DNF · Car destroyed':p.crashes+' impacts · Damage '+p.damage+'%')+'</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
- order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile.best?format(profile.best):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room?'New room':'Race again')+'</div>',null,'finish '+(win?'win':''))
- click('again',()=>{let multi=!!room||split;exit();multi?friends():solo()});click('back',exit)
+ order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile.best?format(profile.best):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room||split?'Rematch':'Race again')+'</div>',null,'finish '+(win?'win':''))
+ click('again',rematch);click('back',exit)
+ if(room){if(room.host)syncVotes();else showVotes()}
  // Keep table geometry fixed, then tap as each driver lands.
  overlay.querySelectorAll('tbody tr').forEach((row,i)=>{
   row.style.animationDelay=(.18+i*.225)+'s'
@@ -553,6 +646,10 @@ function results(){
 }
 function toggleCam(){profile.cam=1-profile.cam;save();notify(profile.cam?'Cockpit camera':'Chase camera')}
 click('home',home);click('bank',garage);click('settings',settings);click('pause',settings);click('view',toggleCam)
+for(const [id,step] of [['watchPrev',-1],['watchNext',1]]){
+ $(id).innerHTML=icon(step<0?'left':'right')
+ click(id,()=>cycleDriver(step))
+}
 click('steerSwitch',()=>{
  clearKeys();profile.wheel=!profile.wheel;profile.steeringChosen=true;syncSteering();save()
 })
@@ -573,6 +670,13 @@ addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat){if(!overlay.hidden)$('close')?.click();else if(mode==='race')settings();else if(mode==='garage')home();return}
  if(mode!=='race'||!overlay.hidden)return
  if(e.code==='KeyC'&&!e.repeat)toggleCam()
+ if(watchID){
+  if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
+   e.preventDefault()
+   if(!e.repeat)cycleDriver(e.code==='ArrowLeft'||e.code==='KeyA'?-1:1)
+  }
+  return
+ }
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code)}
 })
 addEventListener('keyup',e=>keys.delete(e.code))

@@ -20,13 +20,15 @@ If frame rate stays low, the game temporarily reduces the resolution of the trac
 
 The fill inside the car at the lower right shows remaining condition. It drains from the nose to the rear wing with each impact. The fill starts white, turns amber at 50% damage and turns red at 76%. The red outline stays visible at 100% damage. On touch screens it sits just above the accelerator. Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.
 
-At 50% condition smoke appears. Below that threshold power and top speed gradually fall. Below 25% the exhaust catches fire. At zero the car explodes and retires (DNF), earns no points and stops interacting with traffic. Online drivers can watch the race after retiring. Keep the host tab in the foreground until results appear.
+At 50% condition smoke appears. Below that threshold power and top speed gradually fall. Below 25% the exhaust catches fire. At zero the car explodes and retires (DNF), earns no points and stops interacting with traffic. After the wreck animation, the camera follows a driver still racing. Online, use the on-screen arrows, ← / → or A / D to switch drivers. The speed, gear, damage, map and standings follow that driver. Press C or tap the camera to change views. In split-screen, the retired driver gets a second angle on the surviving car. Keep the host tab in the foreground until results appear.
 
 ## Multiplayer
 
 For two drivers at one computer, choose **Split-screen**. The left driver uses WASD and the right driver uses arrows. Both sides have separate cameras, warnings and timing. Local head-to-head races do not award garage points.
 
 Select Multiplayer, enter a driver name and create a room. Share the five-character code or the invite URL. Start with 2–6 drivers. Keep the host tab open and in the foreground. All physics, collisions and classification run on the host, with client-side motion prediction. Opening a menu during an online race leaves the clock running. A disconnected driver retires. The remaining drivers have 60 seconds to finish after the winner. The host leaving closes the session.
+
+Choose **Rematch** on the results screen to vote for another race in the same room. The count shows how many connected drivers are ready. Tap **Ready** to cancel your vote. When everyone still connected is ready (at least two drivers), a fresh countdown starts with the same distance and cars. In split-screen, **Rematch** restarts immediately.
 
 PeerJS uses its public signalling service to establish direct WebRTC connections. Restrictive firewalls or NAT can prevent a connection. There is no dedicated game server, account sync or competitive anti-cheat service.
 

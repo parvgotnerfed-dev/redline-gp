@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090a10">
 <title>Redline GP • Formula Racing</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 42'%3E%3Cpath fill='%23ff223c' d='M0 34 16 8h26L26 34h-9l11-18h-7L10 34Z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div id="studio"><div class="ceiling"></div><div class="wall"></div><div class="rays"></div><strong id="numeral">07</strong><div class="floor"></div></div>
@@ -21,6 +21,11 @@
 <div class="top"><div class="rank"><span>POS</span><b id="pos"></b><em id="field"></em></div><div class="lap"><span>LAP <b id="lap"></b></span><time id="time"></time></div></div>
 <div id="standings"><div id="list"></div></div><div id="condition" role="img"></div><div id="condition2" role="img"></div><div id="raceTools"><button class="icon" id="steerSwitch" aria-label="Switch steering"></button><button class="icon" id="view" aria-label="Switch camera"></button><button class="icon" id="pause" aria-label="Race menu"></button></div>
 <canvas id="map" width="422" height="380"></canvas><div id="advice"></div>
+<div id="spectator" hidden>
+ <button id="watchPrev" aria-label="Previous driver"></button>
+ <div><small>OUT · SPECTATING</small><b id="watched" aria-live="polite"></b></div>
+ <button id="watchNext" aria-label="Next driver"></button>
+</div>
 <div id="lights"></div><div id="signal"></div>
 <div id="dial"><div id="leds"></div><b id="speed">0</b><small>KM/H</small><strong id="gear">1</strong></div>
 <template id="classic"> <svg viewBox="0 0 160 160" aria-hidden="true">
@@ -49,6 +54,6 @@
 <div class="splitHUD" id="local0"></div><div class="splitHUD" id="local1"></div><div id="edge"></div>
 </section>
 <div id="overlay" hidden></div><div id="notice" role="status"></div>
-<script type="module" src="src/main.js?v=11"></script>
+<script type="module" src="src/main.js?v=12"></script>
 </body>
 </html>

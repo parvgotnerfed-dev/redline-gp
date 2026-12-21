@@ -328,7 +328,7 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  #hud:is(.wheel,.manual) #condition,#condition{bottom:calc(max(5%,env(safe-area-inset-bottom)) + 22cqw + 10px)}
 }
 .split #hud #condition,.split #hud #condition2{bottom:5%;display:block}
-.split #hud #condition{right:52%}
+.split #hud #condition{right:calc(50% + 76px)}
 .split #hud #condition2{right:2%}
 
 .finish tbody tr{animation:placeRow .165s cubic-bezier(.45,0,.85,.48) backwards}
@@ -385,4 +385,25 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
 @container (orientation:landscape) and (max-height:340px){
  .finish table{font-size:12px}
  .finish td,.finish th{padding:1.5px 4px}
+}
+
+/* The spectator controls replace the pedals and steering controls. */
+#hud.watching :is(#touch,#steerSwitch){display:none}
+#hud.watching #condition{bottom:max(4%,env(safe-area-inset-bottom))}
+#spectator{position:absolute;display:flex;align-items:center;gap:4px;left:max(3%,var(--safeL));bottom:max(4%,env(safe-area-inset-bottom));background:#080d1bf5;border-radius:6px 15px 6px 15px;border-bottom:3px solid #61dfff;overflow:hidden}
+#spectator div{padding:7px 10px;max-width:min(24cqw,220px);text-align:center}
+#spectator small{display:block;color:#86e7ff;font:10px Body;letter-spacing:.1em;white-space:nowrap}
+#watched{display:block;font:22px Race;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+#spectator button{width:46px;align-self:stretch;min-height:44px;background:#ffffff0d}
+#spectator button:active{background:#ffffff30}
+.finish tr.ready td:nth-child(2):before{content:'✓';color:#70f4da;margin-right:5px}
+.finish #again[aria-pressed=true]{background:#164c55;color:#94ffeb;box-shadow:inset 0 0 0 1px #4dd7d0}
+@container (max-width:760px){
+ #spectator{gap:0}
+ #spectator div{max-width:calc(43cqw - 92px);padding:6px 3px}
+ #spectator small{font-size:9px;letter-spacing:0}
+ #watched{font-size:18px}
+ #spectator button{width:40px}
+ #hud.watching #dial{left:auto;right:calc(max(3%,var(--safeR)) + 40px);transform:none;bottom:4%}
+ .finish .actions button{font-size:clamp(14px,3.5cqw,19px);padding-inline:6px}
 }
