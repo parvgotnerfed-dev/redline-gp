@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {pack,unpack,Playback,Poses} from './playback.js'
 import assert from 'node:assert/strict'
 import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,levels,opponents} from './sim.js'
 import {Wheel} from './wheel.js'
@@ -201,4 +202,75 @@ test('all seven rivals get past a stationary grid car at each difficulty',()=>{
   assert.ok(r.cars.slice(1).every(p=>p.done))
   assert.equal(r.cars[0].s,-8)
  }
+})
+
+function fieldAt(time){
+ const cars=['host','guest'].map((id,i)=>({
+  ...driver(id,id,i,i),s:80*time+8*i,x:0,v:80,rim:i
+ }))
+ return {time,round:1,laps:3,cars,hold:1}
+}
+test('compact snapshots round-trip all driving fields and reject unrelated grids',()=>{
+ const grid=fieldAt(0),r=fieldAt(4)
+ Object.assign(r.cars[1],{line:1,laps:[2],off:true,hit:.4,crashes:3,impact:12,damage:100,dnf:true,wreck:3,v:0})
+ const packet=JSON.parse(JSON.stringify(pack(r)))
+ assert.deepEqual(unpack(packet,grid),r)
+ assert.equal(unpack({...packet,round:2},grid),undefined)
+ assert.equal(unpack({...packet,cars:[]},grid),undefined)
+ assert.equal(unpack({...packet,cars:[[],[]]},grid),undefined)
+ assert.ok(JSON.stringify(packet).length<JSON.stringify(r).length*.6)
+})
+test('bursts, skipped updates and variable refresh do not make matched cars oscillate',()=>{
+ for(const fps of [30,60,90,144]){
+  const stream=new Playback(fieldAt(0),0)
+  let last=0,n=1
+  for(let i=1;i<fps*8;i++){
+   const now=1000*i/fps
+   while(n*1000/30+[25,80,10,35,15,60,20][n%7]<=now){
+    if(n%11!==0)stream.push(fieldAt(n/30),now)
+    n++
+   }
+   const frame=stream.read(now,1/fps,'guest',{turn:0,gas:true})
+   assert.ok(frame.time>=last)
+   assert.ok(Math.abs(frame.cars[1].s-frame.cars[0].s-8)<1e-8)
+   assert.ok(frame.time-last<=1.051/fps)
+   last=frame.time
+  }
+  assert.ok(last>7.8)
+ }
+})
+test('interpolated steering, bounded coasting, stale packets and rematches',()=>{
+ const grid=fieldAt(0),stream=new Playback(grid,0),next=fieldAt(.1)
+ next.cars[0].x=1
+ assert.ok(stream.push(next,100))
+ assert.equal(stream.push(fieldAt(.08),150),false)
+ assert.equal(stream.push({...fieldAt(.2),round:2},150),false)
+ const first=stream.read(65,.065,'guest',{turn:1,gas:true})
+ assert.ok(first.cars[0].x>0&&first.cars[0].x<1)
+ assert.ok(first.cars[1].steer>0)
+ assert.deepEqual(grid,fieldAt(0))
+ const gap=stream.read(1200,1.135,'guest',{turn:0})
+ assert.equal(gap.time,.2)
+ assert.equal(stream.read(1300,.1,'guest',{turn:0}).cars[0].s,gap.cars[0].s)
+ stream.push(fieldAt(1.4),1400)
+ assert.ok(stream.read(1400,.1,'guest',{turn:0}).time>1.2)
+})
+test('crashes, results and lap times change only when confirmed by the host',()=>{
+ const grid=fieldAt(0),stream=new Playback(grid,0),end=fieldAt(.1)
+ Object.assign(end.cars[0],{done:.09,v:0,laps:[.09]})
+ Object.assign(end.cars[1],{dnf:true,wreck:.09,damage:100,crashes:1,v:0})
+ stream.push(end,100)
+ const before=stream.read(50,.05,'guest',{turn:1})
+ assert.ok(!before.cars[1].dnf&&!before.cars[0].done)
+ const after=stream.read(175,.125,'guest',{turn:1})
+ assert.deepEqual(after.cars,end.cars)
+})
+test('rendering partway through a tick leaves host physics untouched',()=>{
+ const r=fieldAt(0),poses=new Poses(r)
+ poses.capture(r)
+ tick(r,{})
+ const copy=structuredClone(r)
+ const middle=poses.render(r,STEP*.5)
+ assert.equal(middle.cars[0].s,r.cars[0].s*.5)
+ assert.deepEqual(r,copy)
 })
