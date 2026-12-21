@@ -302,7 +302,17 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
 #condition,#condition2{position:absolute;right:max(3%,var(--safeR));bottom:max(5%,env(safe-area-inset-bottom));height:clamp(52px,10cqh,90px);filter:drop-shadow(0 1px 2px #070913) drop-shadow(0 0 2px #050714)}
 #condition svg,#condition2 svg{height:100%;width:auto;display:block}
 #condition2{display:none}
-#hud .critical{filter:drop-shadow(0 1px 3px #2e0008) drop-shadow(0 0 5px #ff143eaa)}
+#hud .shell{fill:#161e30;stroke:#93a2b8}
+#hud .health{clip-path:inset(var(--damage) 0 0)}
+@supports (clip-path:inset(0) stroke-box){
+ #hud .health{clip-path:inset(var(--damage) 0 0) stroke-box}
+}
+#hud .worn{color:#ffbe42}
+#hud .critical .shell{fill:#450d1a;stroke:#ff3049;stroke-width:2.2}
+@media(prefers-reduced-motion:no-preference){
+ #hud [data-damage]:not([data-damage="0"]) .health{transition:clip-path .42s ease-out,color .22s}
+}
+#hud .critical{color:#ff3049;filter:drop-shadow(0 1px 3px #2e0008) drop-shadow(0 0 5px #ff143eaa)}
 @media (min-width:951px) and (pointer:fine) and (not (any-pointer:coarse)){
  #hud:not(.wheel):not(.manual) #dial{right:calc(max(3%,var(--safeR)) + 62px)}
 }

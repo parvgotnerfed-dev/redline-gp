@@ -18,7 +18,7 @@ If frame rate stays low, the game temporarily reduces the resolution of the trac
 
 ## Damage and retirement
 
-The car silhouette at the lower right starts white and darkens to black at 75% damage. It turns red at 76% damage. On touch screens it sits just above the accelerator. Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.
+The fill inside the car at the lower right shows remaining condition. It drains from the nose to the rear wing with each impact. The fill starts white, turns amber at 50% damage and turns red at 76%. The red outline stays visible at 100% damage. On touch screens it sits just above the accelerator. Every car starts each race at 100% condition. Low-speed taps below about 65 km/h do no lasting damage. Hit severity rises with speed. A full-speed barrier collision costs 22 condition points at most, an outside wall costs up to 18, and a rear-end collision costs the trailing car up to 14 based on relative speed. Side contact costs at most 3. Each car recovers 10 points between laps.
 
 At 50% condition smoke appears. Below that threshold power and top speed gradually fall. Below 25% the exhaust catches fire. At zero the car explodes and retires (DNF), earns no points and stops interacting with traffic. Online drivers can watch the race after retiring. Keep the host tab in the foreground until results appear.
 

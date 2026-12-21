@@ -181,7 +181,7 @@ const distance=()=>lapLabel(profile.laps)+' · '+(L*profile.laps/1000).toFixed(2
 const lengths=()=>pair('laps','Race distance',['1 lap','3 laps','5 laps','8 laps'],[1,3,5,8])
 function solo(){
  immersive()
- panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon darkens with damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
+ panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon drains from the top as you take damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
  drawMap($('layout'));bindPairs()
  click('go',()=>{
   const cars=[{...driver('you',profile.name,profile.paint,0),rim:profile.rim}]
@@ -355,23 +355,25 @@ function label(id,value){
  const el=$(id)
  if(el.textContent!==String(value))el.textContent=value
 }
-// A light outline keeps the dark body legible against the asphalt.
+// Both drivers get their own silhouette so split-screen damage stays independent.
 function condition(a,id){
  const el=$(id),damage=clamp(Math.round(a.damage),0,100)
  if(el.dataset.damage===String(damage))return
  el.dataset.damage=String(damage)
- const shade=Math.round(255*(1-damage/75))
- el.style.color=damage>=76?'#ff233b':'rgb('+shade+' '+shade+' '+shade+')'
+ el.style.setProperty('--damage',damage+'%')
  el.classList.toggle('critical',damage>=76)
+ el.classList.toggle('worn',damage>=50)
  el.setAttribute('aria-label','Damage '+damage+'%')
  if(!el.firstElementChild)el.innerHTML=`<svg aria-hidden="true" viewBox="0 0 44 88">
-  <path d="M9 20L22 25L35 20M9 27L22 31L35 27M8 65L22 61L36 65M8 71L22 67L36 71" stroke="#bac4d7" stroke-width="2.6"/>
-  <g fill="currentColor" stroke="#d8e1ec" stroke-width="1.3">
+  <defs><g id="${id}-car">
+   <path d="M9 20L22 25L35 20M9 27L22 31L35 27M8 65L22 61L36 65M8 71L22 67L36 71" fill="none" stroke-width="2.6"/>
    <path d="M2 3H16L19 5H25L28 3H42V11H26L27 29L33 34L35 43L30 61L26 68V76H38V85H6V76H18V68L14 61L9 43L11 34L17 29L18 11H2Z"/>
    <rect x="1" y="15" width="9" height="16" rx="2"/><rect x="34" y="15" width="9" height="16" rx="2"/>
    <rect x="1" y="58" width="10" height="17" rx="2"/><rect x="33" y="58" width="10" height="17" rx="2"/>
-  </g>
-  <path d="M18 39Q22 34 26 39L25 49L22 55L19 49Z" fill="#151b28" stroke="#abb7c7" stroke-width="1.1"/>
+  </g></defs>
+  <use class="shell" href="#${id}-car" stroke-width="1.5"/>
+  <g class="health"><use href="#${id}-car" fill="currentColor" stroke="currentColor" stroke-width="1.3"/></g>
+  <path d="M18 39Q22 34 26 39L25 49L22 55L19 49Z" fill="#101524" stroke="#8290a6" stroke-width="1.1"/>
  </svg>`
 }
 function splitInfo(a,i,order){
