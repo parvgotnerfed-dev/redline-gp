@@ -1,3 +1,4 @@
+import {rims,rimID,wheelFace} from './rims.js?v=9'
 import * as T from './vendor.js'
 export const paints=[
  ['Veloce','07','#f41424','#fffff5','#4a0011',0],
@@ -58,20 +59,20 @@ function loft(g,m,rows,e=.73){
  return mesh(g,geo,m)
 }
 const carbon=steel('#131520',.42,.33),black=steel('#060810',.16,.56),alloy=steel('#565967',.88,.23),rubber=steel('#171820',.08,.63),visor=steel('#1d4365',.87,.12)
-const diskMap=tex(512,512,(g,w,h)=>{
- g.translate(256,256)
- let grad=g.createRadialGradient(0,0,115,0,0,256)
- ;['#15161b','#353745','#111217','#21232a','#0b0b0f'].forEach((c,i)=>grad.addColorStop(i/4,c))
- g.fillStyle=grad;g.fillRect(-256,-256,w,h)
- g.strokeStyle='#ffe765';g.lineWidth=5;g.beginPath();g.arc(0,0,227,0,7);g.stroke()
- g.fillStyle='#ffe765';g.font='900 38px Arial';g.textAlign='center'
- for(let s of ['R E D L I N E','P  Z E R O  •  1']){
-  g.save();g.rotate(-.052*(s.length-1))
-  for(let l of s){g.fillText(l,0,-175);g.rotate(.104)}
-  g.restore();g.rotate(Math.PI)
+// Swap just the rotating surfaces, keeping the chassis and tyre geometry
+// shared across liveries. The shoulder band is visible from the rear camera.
+const finishes=new Map()
+function wheelFinish(id){
+ id=rimID(id)
+ if(!finishes.has(id)){
+  const map=new T.CanvasTexture(wheelFace(id))
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+  const side=new T.MeshStandardMaterial({map,roughness:.48,metalness:.12})
+  const band=flat(id?rims[id][2]:'#11131c')
+  finishes.set(id,{side,band})
  }
-})
-const tyreSide=new T.MeshStandardMaterial({map:diskMap,roughness:.63})
+ return finishes.get(id)
+}
 export const shadow=flat('white',{map:tex(128,128,g=>{let f=g.createRadialGradient(64,64,18,64,64,64);f.addColorStop(0,'#01010af5');f.addColorStop(.6,'#03040acc');f.addColorStop(1,'#06061000');g.fillStyle=f;g.fillRect(0,0,128,128)}),transparent:true,depthWrite:false})
 const cache=new Map()
 function decal(mat,text,w,h,x,y,z,ry=0,rx=0,size=120){
@@ -93,15 +94,13 @@ function wheel(g,s,z,back,detail){
  mesh(wh,new T.LatheGeometry(profile,detail?64:24),rubber).rotation.z=Math.PI/2
  const rotor=(m,rad,d,x)=>{let o=mesh(wh,new T.CylinderGeometry(rad,rad,d,detail?48:20),m,x*s);o.rotation.z=Math.PI/2;return o}
  rotor(black,.27,w-.03,0)
- let d=mesh(wh,new T.CircleGeometry(r-.029,detail?64:24),tyreSide,s*(w*.5+.003));d.rotation.y=s*Math.PI/2
- rotor(alloy,.238,.012,w*.5+.006);rotor(black,.224,.014,w*.5+.01)
+ const face=mesh(wh,new T.CircleGeometry(r-.023,detail?64:28),wheelFinish(0).side,s*(w*.5+.004))
+ face.rotation.y=s*Math.PI/2;face.name='rim'
+ const band=mesh(wh,new T.CylinderGeometry(r+.0008,r+.0008,.014,detail?64:24,1,true),wheelFinish(0).band,s*(w*.5-.063))
+ band.rotation.z=Math.PI/2;band.name='shoulder'
  if(detail){
-  for(let j=0;j<12;j++){
-   let a=j*Math.PI/6
-   box(wh,alloy,s*(w*.5+.021),Math.cos(a)*.131,Math.sin(a)*.131,.017,.189,.017).rotation.x=a+.18
-  }
-  rotor(carbon,.145,.014,w*.5+.028);rotor(alloy,.064,.019,w*.5+.034)
-  rotor(steel('#ca3030'),.039,.019,w*.5+.043)
+  rotor(alloy,.031,.015,w*.5+.009)
+  rotor(black,.016,.021,w*.5+.013)
   for(let f of [-.27,.27])mesh(wh,new T.TorusGeometry(r-.002,.003,5,56),black,w*f).rotation.y=Math.PI/2
  }
 }
@@ -185,10 +184,15 @@ function makeCar(i,detail){
  bake(g);for(let a of g.children)if(a.isGroup)for(let w of a.children)if(w.isGroup)bake(w)
  return g
 }
-export function car(i,detail=true){
+export function car(i,detail=true,rim=0){
  let key=i+'-'+detail
  if(!cache.has(key))cache.set(key,makeCar(i,detail))
  const g=cache.get(key).clone()
  g.userData.wheels=g.children.filter(a=>a.name==='rear'||a.name==='front')
+ const finish=wheelFinish(rim)
+ for(const axle of g.userData.wheels){
+  axle.getObjectByName('rim').material=finish.side
+  axle.getObjectByName('shoulder').material=finish.band
+ }
  return g
 }

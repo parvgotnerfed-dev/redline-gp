@@ -1,7 +1,7 @@
 import {width as screenW,height as screenH} from './display.js?v=7'
 import * as T from './vendor.js'
-import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=8'
-import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=8'
+import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=9'
+import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=9'
 
 const pi=Math.PI,TAU=pi*2
 const environment=studio()
@@ -92,9 +92,10 @@ export class View{
   this.gl.setDrawingBufferSize(screenW,screenH,ratio*scale)
   this.cam.updateProjectionMatrix()
  }
- preview(id,mode,t){
-  if(this.id!==id){
-   this.menu.clear();let a=car(id),b=car(id)
+ preview(id,mode,t,rim){
+  if(this.id!==id||this.rimID!==rim){
+   this.rimID=rim
+   this.menu.clear();let a=car(id,true,rim),b=car(id,true,rim)
    b.scale.y=-1
    let mats=new Map()
    b.traverse(c=>{if(c.isMesh){let m=c.material;if(!mats.has(m)){let k=m.clone();k.transparent=true;k.opacity=.095;k.depthWrite=false;mats.set(m,k)}c.material=mats.get(m)}})
@@ -114,7 +115,7 @@ export class View{
   if(!this.world)this.world=createWorld()
   if(this.cars)this.cars.forEach(({root})=>root.removeFromParent())
   this.cars=cars.map(p=>{
-   const root=new T.Group(),near=car(p.paint,true),far=distantCar(p.paint)
+   const root=new T.Group(),near=car(p.paint,true,p.rim),far=distantCar(p.paint)
    if(image)fitWheel(near.getObjectByName("steering"),image)
    root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
    return {root,near,far,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}

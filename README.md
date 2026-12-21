@@ -32,13 +32,19 @@ PeerJS uses its public signalling service to establish direct WebRTC connections
 
 ## Grand Prix
 
-Choose Rookie, Pro or Elite. Each race draws five different F1 surnames for the fictional computer opponents. The starting slots and pace are shuffled independently. Elite targets roughly 1:13 and 1:16 opening laps for the front two rivals. Traffic, overtaking, damage and the rolling start on subsequent laps affect actual times.
+Each Grand Prix has eight cars including yours. Seven AI rivals draw different F1 surnames. The fastest qualifiers start in the front rows, and their names and form change from race to race. The table shows the target laps for the seven AI cars in pace order. Traffic, overtakes and impacts affect the times on the results screen.
+
+| Difficulty | P1 | P2 | P3 | P4 | P5 | P6 | P7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Easy | 1:20 | 1:23 | 1:26 | 1:29 | 1:32 | 1:35 | 1:38 |
+| Medium | 1:15 | 1:16 | 1:17 | 1:18 | 1:19 | 1:20 | 1:21 |
+| Elite | 1:10 | 1:13 | 1:15 | 1:17 | 1:19 | 1:21 | 1:23 |
 
 The five red lights come on one second apart. Hold the throttle to build revs and launch when the lights go out after a variable hold. The host sets the same countdown for all players. The start signal, victory fanfare and individual taps as the standings appear are original effects mixed in the browser.
 
 The AI follows the same grip and impact rules as the player. A fixed 120 Hz simulation interpolates the exact finish-line crossing within each step and displays the result to milliseconds. Race time starts at lights out. Lap timing starts at the line. The final table includes best laps and gaps to the winner. Any remaining AI drivers are simulated to the flag when you finish.
 
-Finishing earns points based on place and distance. Higher AI difficulty and a clean run earn extra points. Spend them in Garage. Choose from 12 liveries and 8 steering wheels, all with identical driving parameters. Garage → Steering previews each wheel. The original Redline and the Apex wheel are free. New wheels appear on the touch control and in the cockpit. Your profile, points, preferences, wheels and cars are stored in this browser's local storage. Clearing site data resets them.
+Finishing earns points based on place and distance. Higher AI difficulty and a clean run earn extra points. Spend them in Garage. Choose from 12 liveries, 8 sets of car wheels and 8 steering wheels, all with identical driving parameters. Use **Garage → Wheels** for car wheels. Select **On car** to check a set against your livery. Factory and Scarlet are free. Equipping a set changes all four wheels. **Garage → Steering** changes the steering wheel separately. The original Redline and the Apex wheel are free. New steering wheels appear on the touch control and in the cockpit. Your profile, points, preferences, wheels and cars are stored in this browser's local storage. Clearing site data resets them.
 
 ## Development
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,ai,opponents} from './sim.js'
+import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,levels,opponents} from './sim.js'
 import {Wheel} from './wheel.js'
 import {Throttle} from './throttle.js'
 
@@ -36,12 +36,12 @@ test('unsteered throttle loses a Grand Prix',()=>{
  let cars=[driver('user','A',0,0),driver(1,'Rival',1,1,.73)]
  let r={time:0,laps:3,cars}
  while(!cars[1].done&&r.time<440)tick(r,{user:{gas:true,turn:0}})
- console.log('Flat out',cars[0].s,'m, impacts',cars[0].crashes,'Rookie',cars[1].done)
+ console.log('Flat out',cars[0].s,'m, impacts',cars[0].crashes,'Rival',cars[1].done)
  assert.ok(cars[0].crashes>3&&cars[1].done)
  assert.equal(ranking(r)[0],cars[1])
 })
 for(let pace of [.73,.87,.98])test('full grid at pace '+pace,()=>{
- let cars=Array.from({length:6},(_,i)=>driver(i,'AI',i,i,pace-.029*i)),r={time:0,laps:3,cars}
+ let cars=Array.from({length:8},(_,i)=>driver(i,'AI',i,i,pace-.029*i)),r={time:0,laps:3,cars}
  while(r.time<500&&cars.some(p=>!p.done))tick(r,{})
  console.log(cars.map(a=>[+a.done.toFixed(3),a.crashes]))
  for(let p of cars){assert.ok(p.done);assert.equal(p.laps.length,3);assert.ok(p.v<=TOP)}
@@ -166,28 +166,35 @@ test('driver names are unique and grid positions do not determine race pace',()=
  const leaders=new Set(),slots=new Set()
  for(let i=0;i<32;i++){
   const {cars}=seededGrid(i)
-  assert.equal(new Set(cars.map(p=>p.name)).size,6)
+  assert.equal(new Set(cars.map(p=>p.name)).size,8)
   const best=cars.slice(1).sort((a,b)=>b.bot-a.bot)[0]
   leaders.add(best.name);slots.add(best.id)
  }
- assert.ok(leaders.size>3&&slots.size>3)
+ assert.ok(leaders.size>3&&slots.size>1)
 })
-test('Elite opening laps put the leaders around 1:13 and 1:16 in traffic',()=>{
- const means=[0,0],winners=new Set()
- for(let i=0;i<8;i++){
-  const r=seededGrid(i)
-  while(r.time<110&&r.cars.some(a=>!a.done))tick(r,{})
-  const bots=ranking(r).filter(a=>a.id!=='you')
-  assert.ok(bots.every(p=>p.done&&p.laps.length===1))
-  winners.add(bots[0].name)
-  means.forEach((_,j)=>means[j]+=bots[j].laps[0]/8)
- }
- console.log('Elite opening laps',means)
- assert.ok(winners.size>1)
- assert.ok(means[0]>72&&means[0]<75)
- assert.ok(means[1]>75&&means[1]<78)
-})
-test('all five rivals get past a stationary grid car at each difficulty',()=>{
+for(const [level,{name,targets}] of levels.entries()){
+ test(name+' has seven rivals with distinct pace targets on both standing and flying laps',()=>{
+  const means=[Array(7).fill(0),Array(7).fill(0)]
+  const trials=4
+  for(let i=0;i<trials;i++){
+   const r=seededGrid(i,level)
+   r.laps=2
+   assert.equal(r.cars.length,8)
+   while(r.time<230&&r.cars.some(a=>!a.done))tick(r,{})
+   const bots=r.cars.slice(1)
+   assert.ok(bots.every(p=>p.done&&p.laps.length===2))
+   means.forEach((row,lap)=>{
+    const laps=bots.map(a=>a.laps[lap]).sort((a,b)=>a-b)
+    laps.forEach((t,j)=>row[j]+=t/trials)
+   })
+  }
+  for(const row of means){
+   console.log(name,row.map(t=>+t.toFixed(2)))
+   row.forEach((t,j)=>assert.ok(Math.abs(t-targets[j])<1.6,name+' P'+(j+1)+' averaged '+t))
+  }
+ })
+}
+test('all seven rivals get past a stationary grid car at each difficulty',()=>{
  for(let level=0;level<3;level++){
   const r=seededGrid(430,level,0)
   while(r.time<125&&r.cars.slice(1).some(a=>!a.done))tick(r,{})

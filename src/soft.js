@@ -2,18 +2,18 @@ import {width as screenW,height as screenH} from './display.js?v=7'
 // When WebGL2 is unavailable, rasterise the same car meshes into reusable CPU buffers.
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
-import {car,paints,vec} from './car.js?v=8'
-import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=8'
+import {car,paints,vec} from './car.js?v=9'
+import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=9'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
-export function paintCar(id,angle,rear=false,scale=1){
+export function paintCar(id,angle,rear=false,scale=1,rim=0){
  const c=canvas(Math.round((rear?500:1500)*scale),Math.round((rear?378:720)*scale)),g=c.getContext('2d')
  const W=c.width,H=c.height,image=g.createImageData(W,H),pixels=image.data,zbuf=new Float32Array(W*H).fill(Infinity)
  const cam=new T.PerspectiveCamera(rear?25:25,W/H,.05,80)
  let d=rear?8.9:7.64
  cam.position.set(-Math.sin(angle)*d,rear?3.43:2.09,-Math.cos(angle)*d)
  cam.lookAt(0,rear?.4:.52,-.19);cam.updateMatrixWorld()
- const model=car(id,!rear);model.updateMatrixWorld(true)
+ const model=car(id,!rear,rim);model.updateMatrixWorld(true)
  const proj=cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse)
  let view=cam.position.clone().normalize(),sun=vec(-.6,.76,-.39).normalize(),edge=vec(.5,.75,.58).normalize()
  model.traverse(o=>{
@@ -76,9 +76,10 @@ function scorchedSprite(){
  }
  return wreck
 }
-function sprite(id){
- if(!cars.has(id))cars.set(id,paintCar(id,PI,true))
- return cars.get(id)
+function sprite(id,rim=0){
+ const key=id+'-'+rim
+ if(!cars.has(key))cars.set(key,paintCar(id,PI,true,1,rim))
+ return cars.get(key)
 }
 function ellipse(g,x,y,rx,ry,color){
  g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,2*PI);g.fill()
@@ -86,14 +87,14 @@ function ellipse(g,x,y,rx,ry,color){
 export class Soft{
  constructor(el){this.el=el;this.ctx=el.getContext('2d');this.drag=0;this.resize()}
  resize(scale=this.scale??1){this.scale=scale;let f=scale*Math.min(1.5,devicePixelRatio,Math.sqrt(1750000/(screenW*screenH)));this.el.width=screenW*f;this.el.height=screenH*f;this.key=null}
- preview(id,mode){
-  let angle=1.04+Math.round(this.drag*50)/50,key=[id,mode,angle].join()
+ preview(id,mode,t,rim){
+  let angle=1.04+Math.round(this.drag*50)/50,key=[id,mode,angle,rim].join()
   if(this.key===key)return
   this.key=key
   let W=this.el.width,H=this.el.height,narrow=W/H<.93,garage=mode==='garage',g=this.ctx
   let w=Math.min(W*(narrow?1.01:garage?.82:.708),H*(garage?1.29:1.57)),h=w*.48
   let x=W*(narrow||garage?.5:.659),y=H*(narrow?(garage?.425:.342):garage?.46:.503)
-  let img=paintCar(id,angle,false,this.drag?.7:1)
+  let img=paintCar(id,angle,false,this.drag?.7:1,rim)
   g.clearRect(0,0,W,H)
   let base=y+h*.241
   g.save();g.translate(x,2*base);g.scale(1,-1);g.globalAlpha=.115
@@ -104,7 +105,7 @@ export class Soft{
   ellipse(g,0,0,w*.5,w*.5,grad);g.restore()
   g.drawImage(img,x-w/2,y-h/2,w,h)
  }
- start(cars,image){this.rim=image;this.key=null;for(let p of cars)sprite(p.paint)}
+ start(cars,image){this.rim=image;this.key=null;for(let p of cars)sprite(p.paint,p.rim)}
  render(r,id,pilot,t,shake,side=null,surge=0){
   if(side!==null){
    const w=this.el.width/2,h=this.el.height
@@ -146,7 +147,7 @@ export class Soft{
    const burnt=a.wreck!=null&&blastAge(a,r.time)>.23
    if(burnt&&blastAge(a,r.time)>=2.45)return
    ellipse(g,x,y-w*.032,w*.29,w*.059,'#0b0b18b0')
-   g.drawImage(burnt?scorchedSprite():sprite(a.paint),x-w*.5,y-w*.68,w,w*.756)
+   g.drawImage(burnt?scorchedSprite():sprite(a.paint,a.rim),x-w*.5,y-w*.68,w,w*.756)
   }
   for(let i=88;i>=-1;i--){
    let start=p.s-distance+1.25,offset=4-((start%4+4)%4),d=i*4+1.25+offset,s=start+i*4+offset,b=s+4

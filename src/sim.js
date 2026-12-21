@@ -54,12 +54,19 @@ export function ahead(s){
  return {v,d,side}
 }
 export const driver=(id,name,paint,slot,bot=0)=>({id,name,paint,bot,s:-8-Math.floor(slot/2)*8,x:slot%2?2.55:-2.55,v:0,vx:0,steer:0,hit:0,crashes:0,damage:0,impact:0,wreck:null,done:0,laps:[],line:null,off:false,dnf:false})
-// Pace sets a driver's willingness to carry speed over the steady-state
-// corner limit. Every driver still has to steer, brake and find grip in move().
-export const fieldPace=[
- [.81,.795,.78,.765,.75],
- [1.055,1.035,1.015,.995,.975],
- [1.285,1.145,1.055,.98,.93]
+// Target lap seconds followed by calibrated corner factors for a standing
+// start and a flying lap. Only the factors affect the controls. The clock,
+// grip, speed cap, collisions and timing lines are shared with the player.
+export const levels=[
+ {name:'Easy',targets:[80,83,86,89,92,95,98],
+  launch:[1.001,.941,.889,.843,.805,.77,.737],
+  flying:[.95,.901,.858,.82,.786,.755,.726]},
+ {name:'Medium',targets:[75,76,77,78,79,80,81],
+  launch:[1.18,1.14,1.097,1.056,1.025,.999,.978],
+  flying:[1.074,1.041,1.01,.986,.968,.95,.933]},
+ {name:'Elite',targets:[70,73,75,77,79,81,83],
+  launch:[1.59,1.322,1.195,1.11,1.04,.977,.935],
+  flying:[1.305,1.144,1.074,1.01,.968,.933,.901]}
 ]
 const names=['Verstappen','Hamilton','Leclerc','Norris','Piastri','Alonso','Russell','Sainz','Gasly','Albon','Bottas','Pérez','Hülkenberg','Tsunoda','Ocon','Antonelli']
 function shuffle(items,random){
@@ -72,13 +79,22 @@ function shuffle(items,random){
 }
 export function opponents(player,level,paintCount,random=Math.random){
  const grid=shuffle(names.filter(n=>n.toLowerCase()!==player.name.toLowerCase()),random)
- // Qualifying order and race pace are independent. Draw form only once,
- // so passing the player never changes a rival's speed.
- return shuffle(fieldPace[level],random).map((pace,i)=>{
-  const form=(Math.floor(random()*5)-2)*.006
-  return driver('bot'+i,grid[i],(player.paint+i+1)%paintCount,i+1,pace+form)
+ // Front runners qualify in the first two rows. Shuffle each group
+ // separately to prevent the fastest cars getting boxed in at launch.
+ const field=levels[level]
+ const slots=[...shuffle([0,1,2],random),...shuffle([3,4,5,6],random)]
+ if(level===2&&slots[2]===0)[slots[1],slots[2]]=[slots[2],slots[1]]
+ return slots.map((rank,i)=>{
+  const form=(Math.floor(random()*5)-2)*.003
+  const rival=driver('bot'+i,grid[i],(player.paint+i+1)%paintCount,i+1,field.launch[rank]+form)
+  rival.rolling=field.flying[rank]+form
+  return rival
  })
 }
+const blockedExit=track.map((p,s)=>Math.abs(p.curve)>.013&&obstacles.some(o=>{
+ const d=diff(o.s,s)
+ return d>=-12&&d<45&&o.side*p.curve<0
+}))
 const plans=new Map()
 function plan(pace){
  // Work backward from each apex using v² = u² + 2as. A second lap
@@ -88,7 +104,10 @@ function plan(pace){
  let v=TOP
  for(let i=2*L-1;i>=0;i--){
   const s=i%L
-  v=Math.min(TOP,limit(track[s].curve)*pace,Math.sqrt(v*v+2*braking))
+  // With a barrier on the exit of a tight bend there is no room to
+  // run wide. Sacrifice some apex speed to keep the exit clear.
+  const safePace=blockedExit[s]?Math.min(pace,1.26):pace
+  v=Math.min(TOP,limit(track[s].curve)*safePace,Math.sqrt(v*v+2*braking))
   speeds[s]=v
  }
  plans.set(pace,speeds)
@@ -99,7 +118,7 @@ const racingLine=track.map((_,i)=>{
  return clamp(k*150,-4.15,4.15)
 })
 export function ai(p,all,t){
- const pace=p.bot,s=Math.round(p.s),index=(s%L+L)%L
+ const pace=p.laps.length&&p.rolling?p.rolling:p.bot,s=Math.round(p.s),index=(s%L+L)%L
  const speeds=plans.get(pace)||plan(pace)
  let target=speeds[(index+6)%L]
  let aim=racingLine[index]+.55*Math.sin(t*.57+pace*96)
@@ -133,6 +152,8 @@ export function ai(p,all,t){
   if(d>3.6&&d<10+closing*.22&&Math.abs(gap)<2.15&&closing>1)target=Math.min(target,Math.max(2,b.v*.98))
  }
  aim=pass
+ // Run two lanes through the first gate while the field is bunched up.
+ if(p.s<238&&p.v>9&&all.every(b=>b===p||b.dnf||b.v>=p.v-6||diff(b.s,p.s)<0))aim=p.x<0?-1.45:2.5
  if(barrier&&aim*barrier>1.5)aim=1.5*barrier
  let k=at(Math.round(p.s+3+p.v*.11)).curve,force=k*p.v*p.v
  let a=clamp((clamp(aim,-6.5,6.5)-p.x)*5.6-p.vx*3.2,-18,18)
