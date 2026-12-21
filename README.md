@@ -38,7 +38,7 @@ Each Grand Prix has eight cars including yours. Seven AI rivals draw different F
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Easy | 1:20 | 1:23 | 1:26 | 1:29 | 1:32 | 1:35 | 1:38 |
 | Medium | 1:15 | 1:16 | 1:17 | 1:18 | 1:19 | 1:20 | 1:21 |
-| Elite | 1:10 | 1:13 | 1:15 | 1:17 | 1:19 | 1:21 | 1:23 |
+| Hard | 1:10 | 1:13 | 1:15 | 1:17 | 1:19 | 1:21 | 1:23 |
 
 The five red lights come on one second apart. Hold the throttle to build revs and launch when the lights go out after a variable hold. The host sets the same countdown for all players. The start signal, victory fanfare and individual taps as the standings appear are original effects mixed in the browser.
 

@@ -3,7 +3,7 @@ import {width as screenW,height as screenH} from './display.js?v=7'
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
 import {car,paints,vec} from './car.js?v=9'
-import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=9'
+import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=10'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
 export function paintCar(id,angle,rear=false,scale=1,rim=0){

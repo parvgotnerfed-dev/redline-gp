@@ -2,13 +2,13 @@ import {rims,rimID,wheelFace} from './rims.js?v=9'
 import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
-import {Soft} from './soft.js?v=9'
-import {View} from './world.js?v=9'
+import {Soft} from './soft.js?v=10'
+import {View} from './world.js?v=10'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
-import {levels,opponents,blastAge,driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=9'
+import {levels,opponents,blastAge,driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=10'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
-import {Effects} from './effects.js?v=9'
+import {Effects} from './effects.js?v=10'
 import {Room,code} from './net.js?v=5'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
@@ -181,7 +181,7 @@ const distance=()=>lapLabel(profile.laps)+' · '+(L*profile.laps/1000).toFixed(2
 const lengths=()=>pair('laps','Race distance',['1 lap','3 laps','5 laps','8 laps'],[1,3,5,8])
 function solo(){
  immersive()
- panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+steering()+pair('difficulty','7 rivals · Target pace',levels.map(l=>l.name+' <small>'+format(l.targets[0]).slice(0,-4)+'</small>'))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon darkens with damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
+ panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon darkens with damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
  drawMap($('layout'));bindPairs()
  click('go',()=>{
   const cars=[{...driver('you',profile.name,profile.paint,0),rim:profile.rim}]

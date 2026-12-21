@@ -1,5 +1,5 @@
 import {width as screenW,height as screenH} from './display.js?v=7'
-import {clamp,blastAge} from './sim.js?v=9'
+import {clamp,blastAge} from './sim.js?v=10'
 
 // A tile of coherent turbulence shared by every exhaust plume. Sampling the
 // tile at rising offsets transports hot gas and soot at different speeds.

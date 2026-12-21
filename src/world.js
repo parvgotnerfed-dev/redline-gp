@@ -1,6 +1,6 @@
 import {width as screenW,height as screenH} from './display.js?v=7'
 import * as T from './vendor.js'
-import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=9'
+import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=10'
 import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=9'
 
 const pi=Math.PI,TAU=pi*2
