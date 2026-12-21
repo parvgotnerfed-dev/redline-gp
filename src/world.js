@@ -111,11 +111,16 @@ export class View{
   c.setViewOffset(screenW,screenH,screenW*(narrow||garage?0:-.153),screenH*(narrow?(garage?.056:.145):(garage?.032:-.012)),screenW,screenH)
   this.gl.render(this.scene,c)
  }
- start(cars,image){
+ start(cars,image,driverID,split){
   if(!this.world)this.world=createWorld()
   if(this.cars)this.cars.forEach(({root})=>root.removeFromParent())
   this.cars=cars.map(p=>{
-   const root=new T.Group(),near=car(p.paint,true,p.rim),far=distantCar(p.paint)
+   // Rivals retain their liveries and wheel designs, with fewer tyre
+   // and body segments. Keep full detail for both split-screen drivers.
+   const root=new T.Group(),near=car(p.paint,split||p.id===driverID,p.rim),far=distantCar(p.paint)
+   near.traverse(o=>{
+    if(o.isMesh){o.updateMatrix();o.matrixAutoUpdate=false}
+   })
    if(image)fitWheel(near.getObjectByName("steering"),image)
    root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
    return {root,near,far,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}

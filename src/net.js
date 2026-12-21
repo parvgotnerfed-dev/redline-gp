@@ -51,7 +51,10 @@ export class Room{
  }
  send(data,id){
   for(let c of this.peers.values())if(c.open&&(!id||id===c.peer)){
-   if((data.type==='input'||(data.type==='state'&&!data.final))&&c.dataChannel?.bufferedAmount>32768)continue
+   // Avoid queueing obsolete positions behind a slow connection.
+   // Start, final results and rematch messages must always get through.
+   if((data.type==='frame'||(data.type==='state'&&!data.final))&&c.dataChannel?.bufferedAmount>2048)continue
+   if(data.type==='input'&&c.dataChannel?.bufferedAmount>1024)continue
    c.send(data)
   }
  }

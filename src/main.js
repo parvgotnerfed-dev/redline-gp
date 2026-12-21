@@ -3,13 +3,14 @@ import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
 import {Soft} from './soft.js?v=10'
-import {View} from './world.js?v=10'
+import {View} from './world.js?v=11'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
-import {levels,opponents,blastAge,driver,move,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=10'
+import {levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=10'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=10'
-import {Room,code} from './net.js?v=5'
+import {Room,code} from './net.js?v=6'
+import {Playback,Poses,pack,unpack} from './playback.js?v=1'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -47,7 +48,7 @@ cockpitWheel(profile.skin)
 let split=false,watchID=null
 const ready=new Set()
 const effects=new Effects($('effects')),exploded=new Set()
-let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,guestState=null,onlineAt=0,hostReady=false
+let mode='home',preview=profile.paint,noticeTimer,room=null,players=[],myID='you',r=null,paused=false,inputs={},last=0,bank=0,stamp=0,signalTimer,readyTimer,waitingTimer,credited=false,lastFrame=0,finishTimer=0,lastHit=0,light=-1,lapCount=0,playback=null,poses=null,sent=null,onlineAt=0,hostReady=false
 const keys=new Set(),pointer=new Map(),wheel=new Wheel($('wheel'),()=>rotated)
 const throttle=[new Throttle(),new Throttle()],reduceMotion=matchMedia('(prefers-reduced-motion:reduce)')
 const coarse=matchMedia('(any-pointer:coarse)')
@@ -227,7 +228,7 @@ function fail(message){
 }
 function exit(){
  split=false;document.body.classList.remove('split');level=0;view.resize(1)
- clearTimeout(waitingTimer);clearTimeout(readyTimer);room?.close();room=null;players=[];myID='you';r=null;guestState=null;engine(null,false);clearTimeout(signalTimer);close()
+ clearTimeout(waitingTimer);clearTimeout(readyTimer);room?.close();room=null;players=[];myID='you';r=null;playback=poses=null;engine(null,false);clearTimeout(signalTimer);close()
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=false
  hud.hidden=true;home()
 }
@@ -287,7 +288,7 @@ function receive(m,id,wire){
  let host=room.host
  if(!wire){
   if(m.type==='open'){myID=room.id;players=[{id:myID,name:profile.name,paint:profile.paint,rim:profile.rim}];roster()}
-  if(m.type==='connect'&&!host){myID=room.id;room.send({type:'hello',name:profile.name,paint:profile.paint,rim:profile.rim})}
+  if(m.type==='connect'&&!host){myID=room.id;room.send({type:'hello',frames:true,name:profile.name,paint:profile.paint,rim:profile.rim})}
   if(m.type==='lost'&&host){
    players=players.filter(a=>a.id!==id)
    ready.delete(id)
@@ -304,7 +305,7 @@ function receive(m,id,wire){
    let paint=Number.isInteger(m.paint)&&paints[m.paint]?m.paint:0
    let name=clean(m.name)
    if(players.some(a=>a.name===name))name=name.slice(0,11)+' '+(players.length+1)
-   players.push({id,name,paint,rim:rimID(m.rim)});roster()
+   players.push({id,name,paint,rim:rimID(m.rim),frames:m.frames===true});roster()
   }
   if(m.type==='vote'&&mode==='results'&&m.round===r.round&&players.some(a=>a.id===id)){
    if(m.vote===true)ready.add(id);else ready.delete(id)
@@ -329,11 +330,15 @@ function receive(m,id,wire){
    players=players.filter(a=>m.race.cars.some(c=>c.id===a.id))
    start(m.race)
   }
+  if(m.type==='frame'&&mode==='race'&&playback){
+   const frame=unpack(m,playback.grid),now=performance.now()
+   if(frame&&playback.push(frame,now))onlineAt=now
+  }
   if(m.type==='state'&&r&&mode==='race'&&m.race?.round===r.round&&Array.isArray(m.race?.cars)&&m.race.cars.length===r.cars.length&&m.race.cars.every((a,i)=>a.id===r.cars[i].id&&a.paint===r.cars[i].paint&&rimID(a.rim)===r.cars[i].rim)&&m.race.laps===r.laps){
-   onlineAt=performance.now()
+   const now=performance.now()
    for(const a of m.race.cars)a.rim=rimID(a.rim)
-   guestState=m.race
    if(m.final){r=m.race;results()}
+   else if(playback.push(m.race,now))onlineAt=now
   }
  }
 }
@@ -384,12 +389,14 @@ function start(race){
  if(!room||room.host)immersive()
  ready.clear();watchID=null;setSpectator(null);clearTimeout(signalTimer)
  syncSteering();nextMap=sampleTime=sampleFrames=fastWindows=0
- r=race;inputs={};guestState=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
+ r=race;inputs={};sent=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
  bank=0;light=-1;stamp=0;finishTimer=0;onlineAt=performance.now()
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
  hud.hidden=false;$('edge').style.opacity=0;$('signal').textContent='';$('advice').hidden=true
  $('lights').hidden=false;$('lights').innerHTML='<i></i>'.repeat(5)
- view.start(r.cars,cockpitWheel(profile.skin));last=performance.now();unlock(profile.audio)
+ view.start(r.cars,cockpitWheel(profile.skin),myID,split);last=performance.now();unlock(profile.audio)
+ playback=room&&!room.host?new Playback(r,last):null
+ poses=playback?null:new Poses(r)
 }
 const local=()=>r.cars.find(a=>a.id===myID)
 function input(){
@@ -479,13 +486,14 @@ function follow(p,order){
  return target||p
 }
 function showRace(now,focus=local()){
- const active=effects.begin(r)
+ const frame=poses?poses.render(r,bank):r
+ const active=effects.begin(frame)
  function camera(p,side,alternate=false){
   let age=blastAge(p,r.time),burn=p.wreck!=null
   let shake=burn?Math.max(0,1.3-age*2.2):p.hit
   const surge=reduceMotion.matches||alternate||(!split&&p!==local())?0:throttle[side??0].value
-  view.render(r,p.id,!burn&&(alternate?!profile.cam:profile.cam),now/1000,shake,side,surge)
-  if(active)effects.viewport(r,side,view.anchors||[])
+  view.render(frame,p.id,!burn&&(alternate?!profile.cam:profile.cam),now/1000,shake,side,surge)
+  if(active)effects.viewport(frame,side,view.anchors||[])
  }
  if(split){
   const order=ranking(r)
@@ -503,35 +511,31 @@ function advance(dt,now){
   inputs.second={turn:+keys.has('ArrowRight')-keys.has('ArrowLeft'),gas:keys.has('ArrowUp'),brake:keys.has('ArrowDown')}
  }
  inputs[myID]=u
- if(guest&&guestState){
-  let old=local();r=guestState;guestState=null;let a=local()
-  if(!a.done&&!a.dnf&&!old.done&&!old.dnf&&a.crashes===old.crashes&&r.time>0&&Math.abs(old.s-a.s)<13){
-   a.x+=(old.x-a.x)*.61;a.vx+=(old.vx-a.vx)*.36;a.s+=(old.s-a.s)*.38
+ if(guest){
+  if(now-onlineAt>20000)return fail('Lost the host connection.')
+  // Button edges go out on the next paint. Limit continuous thumb motion
+  // to 60 Hz, with a heartbeat to keep held controls alive.
+  const edge=!sent||sent.gas!==u.gas||sent.brake!==u.brake||(!sent.turn!==!u.turn)||sent.turn*u.turn<0
+  if(racing(local())&&(edge||now-stamp>=100||sent.turn!==u.turn&&now-stamp>=16)){
+   room.send({type:'input',round:r.round,...u})
+   stamp=now;sent=u
   }
- }
- if(guest&&now-onlineAt>20000)return fail('Lost the host connection.')
- if(room&&room.host)for(let i in inputs)if(now-inputs[i].at>800)delete inputs[i]
- bank+=dt
- while(bank>=STEP){
-  if(r.time<0)r.time=Math.min(0,r.time+STEP)
-  else if(guest){
-   for(let p of r.cars){
-    if(p.id===myID){
-     let laps=p.laps.slice(),line=p.line,localFinished=p.done,critical=p.damage>=78&&!p.dnf?{...p}:null
-     move(p,u,STEP,r.time,r.laps)
-     // Only the host can retire a driver or declare a finish.
-     if(critical&&p.dnf)Object.assign(p,critical,{v:0})
-     if(p.done&&!localFinished){p.done=0;p.laps=laps;p.line=line;p.s=r.laps*L-.01}
-    }else if(!p.done&&!p.dnf)p.s+=p.v*STEP
-   }
-   r.time+=STEP
-  }else tick(r,inputs)
-  bank-=STEP
- }
- if(room&&now-stamp>=40){
-  if(!guest)room.send({type:'state',race:r})
-  else if(!local().dnf&&!local().done)room.send({type:'input',round:r.round,...u})
-  stamp=now
+  r=playback.read(now,dt,myID,u)
+ }else{
+  if(room)for(let i in inputs)if(now-inputs[i].at>800)delete inputs[i]
+  bank+=dt
+  while(bank>=STEP){
+   if(bank<STEP*2)poses.capture(r)
+   if(r.time<0)r.time=Math.min(0,r.time+STEP)
+   else tick(r,inputs)
+   bank-=STEP
+  }
+  if(room&&now-stamp>=1000/30){
+   // Retain the full packet format for rooms with an older browser tab.
+   const compact=players.every(a=>a.id===myID||a.frames)
+   room.send(compact?pack(r):{type:'state',race:r})
+   stamp=now-(now-stamp)%(1000/30)
+  }
  }
  let p=local(),order=ranking(r),elapsed=Math.max(0,r.time)
  if(!guest){

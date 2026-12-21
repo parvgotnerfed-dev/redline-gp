@@ -28,6 +28,8 @@ For two drivers at one computer, choose **Split-screen**. The left driver uses W
 
 Select Multiplayer, enter a driver name and create a room. Share the five-character code or the invite URL. Start with 2–6 drivers. Keep the host tab open and in the foreground. All physics, collisions and classification run on the host, with client-side motion prediction. Opening a menu during an online race leaves the clock running. A disconnected driver retires. The remaining drivers have 60 seconds to finish after the winner. The host leaving closes the session.
 
+Guests draw the field on a shared timeline about 50 ms behind the estimated host clock to smooth uneven arrivals. The game predicts local control response and limits coasting without updates to 100 ms. After a longer interruption, cars wait for new positions. Hosts send up to 30 compact updates per second, with full updates for older clients. Refresh both tabs before joining to use the latest version.
+
 Choose **Rematch** on the results screen to vote for another race in the same room. The count shows how many connected drivers are ready. Tap **Ready** to cancel your vote. When everyone still connected is ready (at least two drivers), a fresh countdown starts with the same distance and cars. In split-screen, **Rematch** restarts immediately.
 
 PeerJS uses its public signalling service to establish direct WebRTC connections. Restrictive firewalls or NAT can prevent a connection. There is no dedicated game server, account sync or competitive anti-cheat service.
@@ -50,7 +52,7 @@ Finishing earns points based on place and distance. Higher AI difficulty and a c
 
 ## Development
 
-Serve the project root over HTTP, for example with `python3 -m http.server 8080`. Runtime dependencies are included. Run `npm ci` and `npm run build` to regenerate the bundled vendor module. Run `npm test` for driving, classification and AI checks. Push to main for GitHub Pages.
+Serve the project root over HTTP, for example with `python3 -m http.server 8080`. Runtime dependencies are included. Run `npm ci` and `npm run build` to regenerate the bundled vendor module. Run `npm test` for driving, classification, AI and multiplayer playback checks. Push to main for GitHub Pages.
 
 ## Credits
 
