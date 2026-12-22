@@ -1,4 +1,4 @@
-import {clamp,move,point,STEP} from './sim.js?v=10'
+import {clamp,move,point,STEP} from './sim.js?v=11'
 
 // The starting grid already carries names, IDs and liveries. Keep lap history
 // in each update so skipping a congested frame cannot lose a lap or a crash.

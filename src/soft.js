@@ -3,7 +3,7 @@ import {width as screenW,height as screenH} from './display.js?v=7'
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
 import {car,paints,vec} from './car.js?v=9'
-import {blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=10'
+import {circuit,blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=11'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
 export function paintCar(id,angle,rear=false,scale=1,rim=0){
@@ -138,7 +138,7 @@ export class Soft{
     poly(i?'#6e7990':'#918aa0',x-W*.135,horizon,x,horizon-h+i*.04*H,x+W*.126,horizon)
    }
   }
-  rect(0,horizon-3,W,H,'#397890')
+  rect(0,horizon-3,W,H,circuit.relief>2?'#365644':'#397890')
   this.anchors=[]
   const rivals=r.cars.filter(a=>a!==p&&(!a.dnf||blastAge(a,r.time)<2.45)&&!a.done).map(a=>({a,d:diff(a.s,p.s)+distance})).filter(a=>a.d>1.7&&a.d<330)
   const vehicle=(a,x,y,w)=>{
@@ -167,7 +167,7 @@ export class Soft{
     let l=project(s,11*side),m=project(b,11*side),k=l.k,xx=l.x,yy=l.y
     if(j%4===0&&i>=0){
      let u=project(s,side*(17+4*Math.cos(j*35))),x=u.x,y=u.y
-     if(q<220||q>5600||q>3650&&q<4200){
+     if(q<220||q>L-242||q>3650&&q<4200){
       let h=(6+7*Math.sin(j*9)**2)*k
       rect(x-7*k,y-h,k*14,h,'#69768c');rect(x-6*k,y-h,k*13,h*.79,'#243753')
       for(let f=0;f<6;f++)rect(x-6*k,y-h*(1-f*.13),k*13,k*.47,'#abbfce')
@@ -184,7 +184,7 @@ export class Soft{
    if((Math.floor(q/487)!==Math.floor((q+4)/487)&&q<L-10)||q<4){
     rect(a.x-11*a.k,a.y-7.8*a.k,22*a.k,2.55*a.k,'#101c32')
     rect(a.x-11*a.k,a.y-5.3*a.k,22*a.k,.19*a.k,'#ff2333')
-    g.fillStyle='white';g.font='italic bold '+(a.k*1.72)+'px Arial';g.textAlign='center';g.fillText('/// REDLINE GP',a.x,a.y-5.88*a.k)
+    g.fillStyle='white';g.font='italic bold '+(a.k*1.72)+'px Arial';g.textAlign='center';g.fillText(Math.floor((q+4)/487)%2?circuit.name.toUpperCase():'/// REDLINE GP',a.x,a.y-5.88*a.k)
    }
    for(let o of obstacles)if(diff(o.s,s)>=0&&diff(o.s,s)<4){
     let z=project(o.s,o.side*7)

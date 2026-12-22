@@ -1,50 +1,80 @@
 // Distances are metres along an arc-length resampled closed centreline.
 // Positive lateral offsets and curvature are to the driver's right.
 export const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)), STEP=1/120, TOP=94, WIDTH=8
-const controls=[[0,0],[0,-240],[20,-380],[165,-485],[370,-470],[580,-590],[810,-760],[1000,-760],[1060,-640],[990,-540],[770,-485],[705,-375],[820,-275],[1150,-270],[1400,-220],[1530,-55],[1420,65],[1110,110],[970,205],[940,415],[830,590],[610,670],[465,610],[420,485],[500,330],[490,250],[385,220],[245,350],[105,370],[0,240]]
-const P=i=>controls[(i+controls.length)%controls.length],raw=[]
-let distance=0
-for(let i=0;i<=controls.length*120;i++){
- let k=Math.floor(i/120),t=i/120-k
- const [x,z]=[0,1].map(j=>{
-  let [a,b,c,d]=[-1,0,1,2].map(m=>P(k+m)[j])
-  return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*b-a-3*c+d)))
- })
- let o=raw.at(-1)
- if(o) distance+=Math.hypot(x-o.x,z-o.z)
- raw.push({x,z,distance})
-}
-export const L=Math.round(distance),track=[]
+export const circuits=[
+ {name:'Porto Azzurro',style:'Classic',relief:1,accent:'#004abb',controls:[[0,0],[0,-240],[20,-380],[165,-485],[370,-470],[580,-590],[810,-760],[1000,-760],[1060,-640],[990,-540],[770,-485],[705,-375],[820,-275],[1150,-270],[1400,-220],[1530,-55],[1420,65],[1110,110],[970,205],[940,415],[830,590],[610,670],[465,610],[420,485],[500,330],[490,250],[385,220],[245,350],[105,370],[0,240]]},
+ {name:'Costa Veloce',style:'High speed',relief:.42,accent:'#007875',
+  controls:[[0,0],[0,-320],[25,-620],[175,-750],[510,-755],[930,-755],[1310,-735],[1490,-575],[1460,-380],[1240,-285],[1010,-235],[930,-80],[1030,60],[1410,170],[1540,360],[1410,570],[1060,620],[760,525],[540,375],[360,425],[190,540],[35,475],[0,270]],
+  barriers:[[385,1],[1190,-1],[1540,1],[2320,-1],[3170,1],[3930,-1],[4550,1],[5230,-1]]},
+ {name:'Monte Falco',style:'Hill climb',relief:2.1,accent:'#7e429d',
+  controls:[[0,0],[0,-235],[90,-410],[330,-555],[480,-765],[665,-825],[770,-715],[675,-575],[420,-430],[370,-300],[500,-220],[795,-315],[1040,-520],[1200,-545],[1290,-410],[1195,-255],[960,-115],[975,35],[1190,155],[1220,295],[1090,395],[880,350],[700,210],[560,230],[500,385],[380,575],[170,605],[20,460],[0,230]],
+  barriers:[[250,-1],[855,1],[1480,-1],[2270,1],[3010,-1],[3790,1],[4390,-1],[4980,1],[5680,-1]]},
+ {name:'Vela Marina',style:'Technical',relief:.7,accent:'#bc392a',
+  controls:[[0,0],[0,-270],[70,-460],[255,-490],[430,-345],[590,-385],[705,-630],[875,-725],[1110,-685],[1170,-550],[1075,-440],[910,-390],[865,-240],[985,-140],[1280,-95],[1425,55],[1400,260],[1260,325],[1100,195],[930,175],[815,325],[865,535],[780,660],[605,665],[510,540],[530,310],[645,105],[565,-20],[395,0],[310,165],[305,445],[165,515],[25,425],[0,235]],
+  barriers:[[195,1],[790,-1],[1245,1],[2130,-1],[2810,1],[3480,-1],[4190,1],[4890,-1],[5620,1],[6250,-1]]}
+]
+export let circuit,L,track,obstacles,corners
+let blockedExit,racingLine
+const plans=new Map()
 const at=s=>track[(s%L+L)%L]
-for(let s=0,k=1;s<L;s++){
- let d=s*distance/L
- while(raw[k].distance<d)k++
- let a=raw[k-1],b=raw[k],f=(d-a.distance)/(b.distance-a.distance),w=Math.PI*2*s/L
- track.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:6*Math.sin(w*3)+3*Math.sin(w*5+.4)+2*Math.sin(w*2)})
-}
-for(let i=0;i<L;i++){
- let a=at(i-5),b=at(i+5),p=at(i),len=Math.hypot(b.x-a.x,b.z-a.z)
- p.dx=(b.x-a.x)/len;p.dz=(b.z-a.z)/len;p.grade=(b.y-a.y)/len
-}
-for(let i=0;i<L;i++){
- let a=at(i-9),b=at(i+9)
- at(i).curve=(a.dx*b.dz-b.dx*a.dz)/18
-}
 export function point(s,x=0){
  let i=Math.floor(s),a=at(i),b=at(i+1),f=s-i
  return {x:a.x+(b.x-a.x)*f-a.dz*x,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f+a.dx*x,dx:a.dx,dz:a.dz,grade:a.grade,curve:a.curve}
 }
 export const diff=(a,b)=>((a-b)%L+1.5*L)%L-L/2
 export const grip=v=>Math.min(56,20+.0042*v*v),limit=k=>Math.min(TOP,Math.sqrt(20/Math.max(.00001,Math.abs(k)-.0042)),Math.sqrt(56/Math.max(.00001,Math.abs(k))))
-export const obstacles=[[217,-1],[865,1],[1530,-1],[2130,1],[2770,-1],[3360,1],[4140,-1],[4730,1],[5120,-1]].filter(([s])=>s<L-180).map(([s,side])=>({s,side}))
-export const corners=[]
-for(let i=0;i<L;i++){
- let k=Math.abs(at(i).curve)
- if(k<.0045||[-20,-5,5,20].some(j=>Math.abs(at(i+j).curve)>k))continue
- let c={s:i,side:Math.sign(at(i).curve),speed:limit(k)}
- if(corners.length&&i-corners.at(-1).s<85){if(c.speed<corners.at(-1).speed)corners.pop();else continue}
- corners.push(c)
+export function selectCircuit(id){
+ const next=circuits[id]||circuits[0]
+ if(circuit===next)return
+ circuit=next
+ plans.clear()
+ const controls=circuit.controls
+ const P=i=>controls[(i+controls.length)%controls.length],raw=[]
+ let distance=0
+ for(let i=0;i<=controls.length*120;i++){
+  let k=Math.floor(i/120),t=i/120-k
+  const [x,z]=[0,1].map(j=>{
+   let [a,b,c,d]=[-1,0,1,2].map(m=>P(k+m)[j])
+   return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*b-a-3*c+d)))
+  })
+  let o=raw.at(-1)
+  if(o) distance+=Math.hypot(x-o.x,z-o.z)
+  raw.push({x,z,distance})
+ }
+ L=Math.round(distance),track=[]
+ for(let s=0,k=1;s<L;s++){
+  let d=s*distance/L
+  while(raw[k].distance<d)k++
+  let a=raw[k-1],b=raw[k],f=(d-a.distance)/(b.distance-a.distance),w=Math.PI*2*s/L
+  track.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:circuit.relief*(6*Math.sin(w*3)+3*Math.sin(w*5+.4)+2*Math.sin(w*2))})
+ }
+ for(let i=0;i<L;i++){
+  let a=at(i-5),b=at(i+5),p=at(i),len=Math.hypot(b.x-a.x,b.z-a.z)
+  p.dx=(b.x-a.x)/len;p.dz=(b.z-a.z)/len;p.grade=(b.y-a.y)/len
+ }
+ for(let i=0;i<L;i++){
+  let a=at(i-9),b=at(i+9)
+  at(i).curve=(a.dx*b.dz-b.dx*a.dz)/18
+ }
+ obstacles=(circuit.barriers||[[217,-1],[865,1],[1530,-1],[2130,1],[2770,-1],[3360,1],[4140,-1],[4730,1],[5120,-1]]).filter(([s])=>s<L-180).map(([s,side])=>({s,side}))
+ corners=[]
+ for(let i=0;i<L;i++){
+  let k=Math.abs(at(i).curve)
+  if(k<.0045||[-20,-5,5,20].some(j=>Math.abs(at(i+j).curve)>k))continue
+  let c={s:i,side:Math.sign(at(i).curve),speed:limit(k)}
+  if(corners.length&&i-corners.at(-1).s<85){if(c.speed<corners.at(-1).speed)corners.pop();else continue}
+  corners.push(c)
+ }
+ blockedExit=track.map((p,s)=>Math.abs(p.curve)>.013&&obstacles.some(o=>{
+  const d=diff(o.s,s)
+  return d>=-12&&d<45&&o.side*p.curve<0
+ }))
+ racingLine=track.map((_,i)=>{
+  const k=at(i+33).curve+at(i+65).curve+at(i+97).curve
+  return clamp(k*150,-4.15,4.15)
+ })
 }
+selectCircuit(0)
 export function ahead(s){
  let v=TOP,d=0,side=0
  for(let j=0;j<240;j+=6){
@@ -91,11 +121,6 @@ export function opponents(player,level,paintCount,random=Math.random){
   return rival
  })
 }
-const blockedExit=track.map((p,s)=>Math.abs(p.curve)>.013&&obstacles.some(o=>{
- const d=diff(o.s,s)
- return d>=-12&&d<45&&o.side*p.curve<0
-}))
-const plans=new Map()
 function plan(pace){
  // Work backward from each apex using v² = u² + 2as. A second lap
  // propagates the braking envelope through the start/finish seam.
@@ -113,10 +138,6 @@ function plan(pace){
  plans.set(pace,speeds)
  return speeds
 }
-const racingLine=track.map((_,i)=>{
- const k=at(i+33).curve+at(i+65).curve+at(i+97).curve
- return clamp(k*150,-4.15,4.15)
-})
 export function ai(p,all,t){
  const pace=p.laps.length&&p.rolling?p.rolling:p.bot,s=Math.round(p.s),index=(s%L+L)%L
  const speeds=plans.get(pace)||plan(pace)

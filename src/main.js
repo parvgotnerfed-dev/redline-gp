@@ -2,15 +2,15 @@ import {rims,rimID,wheelFace} from './rims.js?v=9'
 import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
-import {Soft} from './soft.js?v=10'
-import {View} from './world.js?v=11'
+import {Soft} from './soft.js?v=11'
+import {View} from './world.js?v=12'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
-import {levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=10'
+import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
-import {Effects} from './effects.js?v=10'
+import {Effects} from './effects.js?v=11'
 import {Room,code} from './net.js?v=6'
-import {Playback,Poses,pack,unpack} from './playback.js?v=1'
+import {Playback,Poses,pack,unpack} from './playback.js?v=2'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -181,10 +181,32 @@ overlay.addEventListener('click',e=>{if(e.target.id==='stay')close();if(e.target
 const lapLabel=n=>n+(n===1?' lap':' laps')
 const distance=()=>lapLabel(profile.laps)+' · '+(L*profile.laps/1000).toFixed(2)+' km'
 const lengths=()=>pair('laps','Race distance',['1 lap','3 laps','5 laps','8 laps'],[1,3,5,8])
+const routeID=()=>circuits.indexOf(circuit)
+const recordKey=()=>routeID()?'best'+routeID():'best'
+function picker(){
+ useRoute(profile.route)
+ return '<div class="circuit"><div class="route"><label for="route" id="kind"></label><select id="route">'+circuits.map((c,i)=>'<option value="'+i+'">'+c.name+'</option>').join('')+'</select><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div>'
+}
+function bindRoute(){
+ const control=$('route')
+ function refresh(){
+  control.value=routeID()
+  $('kind').textContent='Circuit '+(routeID()+1)+' / '+circuits.length+' · '+circuit.style
+  $('distance').textContent=distance()
+  drawMap($('layout'))
+ }
+ control.onchange=()=>{
+  profile.route=+control.value
+  useRoute(profile.route)
+  refresh()
+  save()
+ }
+ refresh()
+}
 function solo(){
  immersive()
- panel('Grand Prix','Race setup','<div class="circuit"><div><h2>Porto Azzurro</h2><div id="distance">'+distance()+'</div></div><canvas id="layout" width="422" height="380"></canvas></div><div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon drains from the top as you take damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
- drawMap($('layout'));bindPairs()
+ panel('Grand Prix','Race setup',picker()+'<div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon drains from the top as you take damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
+ bindRoute();bindPairs()
  click('go',()=>{
   const cars=[{...driver('you',profile.name,profile.paint,0),rim:profile.rim}]
   cars.push(...opponents(cars[0],profile.difficulty,paints.length))
@@ -193,9 +215,9 @@ function solo(){
 }
 function friends(key=''){
  if(key instanceof Event)immersive()
- panel('Multiplayer','Race with friends','<p>2–6 drivers · The host sets the distance.</p><label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
+ panel('Multiplayer','Race with friends','<p>2–6 drivers · The host chooses the circuit and distance.</p>'+picker()+'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
- bindPairs()
+ bindRoute();bindPairs()
  function join(host){
   let k=host?code():$('code').value.trim().toUpperCase()
   if(!/^[A-Z0-9]{5}$/.test(k))return notify('Enter a five-character room code.')
@@ -207,7 +229,7 @@ function friends(key=''){
  }
  click('split',()=>{
   profile.name=clean($('name').value);save()
-  panel('Local · '+distance(),'Split-screen',
+  panel(circuit.name+' · '+distance(),'Split-screen',
     '<div class="row"><h2>Left · '+profile.name+'</h2><b>W A S D</b></div><div class="row"><h2>Right · Player 2</h2><b>Arrow keys</b></div><p>First across the line wins. The second driver has 60 seconds to finish. Both cars share the camera setting.</p><div class="actions">'+btn('cancel','Back','secondary')+btn('local','Start race')+'</div>')
   click('cancel',friends);click('local',startSplit)
  })
@@ -235,8 +257,8 @@ function exit(){
 function roster(){
  clearTimeout(waitingTimer)
  let is=room.host
- room.joined=true; if(is)room.send({type:'lobby',players,laps:profile.laps})
- panel('Multiplayer · '+lapLabel(profile.laps),'Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
+ room.joined=true; if(is)room.send({type:'lobby',players,route:routeID(),laps:profile.laps})
+ panel(circuit.name+' · '+lapLabel(profile.laps),'Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
  click('copy',async()=>{
   let link=new URL(location.href);link.searchParams.set('room',room.key)
   try{await navigator.clipboard.writeText(link.href);notify('Invite link copied')}catch{notify('Share code '+room.key)}
@@ -317,6 +339,7 @@ function receive(m,id,wire){
  }else{
   if(m.type==='full')return fail('Room full or already racing.')
   if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[1,3,5,8].includes(m.laps)){
+   useRoute(m.route)
    players=m.players.slice(0,6).map(a=>({...a,rim:rimID(a.rim),paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster()
   }
   if(m.type==='votes'&&mode==='results'&&m.round===r.round&&Array.isArray(m.ids)&&Array.isArray(m.ready)){
@@ -343,11 +366,19 @@ function receive(m,id,wire){
  }
 }
 // Cache the circuit outline. Only the car positions move.
-const coord=p=>[25+p.x*.242,198+p.z*.242]
+let coord
 const outline=document.createElement('canvas')
 outline.width=422;outline.height=380
-{
+function useRoute(id){
+ const prev=circuit
+ selectCircuit(Number.isInteger(id)?id:0)
+ if(prev===circuit&&coord)return
+ const xs=track.map(p=>p.x),zs=track.map(p=>p.z)
+ const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...zs),bottom=Math.max(...zs)
+ const scale=Math.min(380/(right-left),338/(bottom-top))
+ coord=p=>[211+(p.x-(left+right)/2)*scale,190+(p.z-(top+bottom)/2)*scale]
  const g=outline.getContext('2d')
+ g.clearRect(0,0,422,380)
  g.beginPath();for(let i=0;i<L;i+=12)g.lineTo(...coord(track[i]));g.closePath()
  g.lineJoin='round';g.lineWidth=17;g.strokeStyle='#0d1725ab';g.stroke();g.lineWidth=7;g.strokeStyle='#fbfdff';g.stroke()
 }
@@ -383,9 +414,10 @@ function adaptResolution(dt){
 function gridClock(){
  // Host chooses the hold once so every driver gets the same lights out.
  const hold=.8+Math.random()*.95
- return {time:-4.45-hold,hold}
+ return {time:-4.45-hold,hold,route:routeID()}
 }
 function start(race){
+ useRoute(race.route)
  if(!room||room.host)immersive()
  ready.clear();watchID=null;setSpectator(null);clearTimeout(signalTimer)
  syncSteering();nextMap=sampleTime=sampleFrames=fastWindows=0
@@ -625,12 +657,12 @@ function results(){
  let award=p.done&&!split?Math.round(([100,75,55,40,30,20,15,10][pos-1]+(p.crashes?0:15))*r.laps/3*(room?1:[.75,1,1.35][profile.difficulty])):0
  profile.pts+=award
  let best=Math.min(...p.laps)
- if(!split&&p.done&&(!profile.best||best<profile.best))profile.best=best
+ if(!split&&p.done&&(!profile[recordKey()]||best<profile[recordKey()]))profile[recordKey()]=best
  save()
  let fastest=Math.min(...r.cars.flatMap(a=>a.laps))
- panel('Porto Azzurro · '+lapLabel(r.laps),split?(win?clean(order[0].name)+' wins!':'No finishers'):win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
+ panel(circuit.name+' · '+lapLabel(r.laps),split?(win?clean(order[0].name)+' wins!':'No finishers'):win?'Victory!':p.dnf?'Retired':'P'+pos+' · Race over',
  (split?'<p>Split-screen · '+distance()+'</p>':'<div class="row"><h2>+'+award+' P</h2><span>'+(p.wreck!=null?'DNF · Car destroyed':p.crashes+' impacts · Damage '+p.damage+'%')+'</span></div>')+'<table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th><th>Gap</th></tr></thead><tbody>'+
- order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile.best?format(profile.best):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room||split?'Rematch':'Race again')+'</div>',null,'finish '+(win?'win':''))
+ order.map((a,i)=>'<tr class="'+(a===p?'me':'')+'"><td>'+(i+1)+'</td><td>'+clean(a.name)+'</td><td class="'+(Math.min(...a.laps)===fastest?'best':'')+'">'+(a.laps.length?format(Math.min(...a.laps)):'—')+'</td><td>'+(a.done?format(a.done):'DNF')+'</td><td>'+(i&&a.done?'+'+(a.done-order[0].done).toFixed(3):'—')+'</td></tr>').join('')+'</tbody></table><p class="muted">Personal best · '+(profile[recordKey()]?format(profile[recordKey()]):'—')+' &nbsp; <span class="best">Purple = fastest lap</span></p><div class="actions">'+btn('back','Main menu','secondary')+btn('again',room||split?'Rematch':'Race again')+'</div>',null,'finish '+(win?'win':''))
  click('again',rematch);click('back',exit)
  if(room){if(room.host)syncVotes();else showVotes()}
  // Keep table geometry fixed, then tap as each driver lands.

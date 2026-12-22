@@ -1,6 +1,6 @@
 import {width as screenW,height as screenH} from './display.js?v=7'
 import * as T from './vendor.js'
-import {blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=10'
+import {circuit,blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=11'
 import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=9'
 
 const pi=Math.PI,TAU=pi*2
@@ -112,8 +112,20 @@ export class View{
   this.gl.render(this.scene,c)
  }
  start(cars,image,driverID,split){
-  if(!this.world)this.world=createWorld()
   if(this.cars)this.cars.forEach(({root})=>root.removeFromParent())
+  if(this.course!==circuit){
+   // Cars and the shared environment stay alive across circuit changes.
+   const resources=new Set()
+   this.world?.traverse(o=>{
+    if(o.isInstancedMesh)resources.add(o)
+    if(o.geometry)resources.add(o.geometry)
+    if(o.material)resources.add(o.material)
+    if(o.material?.map)resources.add(o.material.map)
+   })
+   resources.forEach(item=>item.dispose())
+   this.world=createWorld()
+   this.course=circuit
+  }
   this.cars=cars.map(p=>{
    // Rivals retain their liveries and wheel designs, with fewer tyre
    // and body segments. Keep full detail for both split-screen drivers.
@@ -196,7 +208,7 @@ function createWorld(){
   }
  })
  let sky=mesh(world,new T.SphereGeometry(1140,64,32),flat('white',{map:skyMap,side:T.BackSide,fog:false,depthWrite:false}));sky.renderOrder=-2;world.userData.sky=sky
- let ground=mesh(world,new T.PlaneGeometry(6000,6000),flat('#397f94'),700,-16,0);ground.rotation.x=-pi/2
+ let ground=mesh(world,new T.PlaneGeometry(6000,6000),flat(circuit.relief>2?'#365644':'#397f94'),700,-16,0);ground.rotation.x=-pi/2
  let asphalt=tex(1024,1024,(g,w,h)=>{
   let a=g.createImageData(w,h)
   for(let i=0;i<a.data.length;i+=4){
@@ -253,7 +265,7 @@ function createWorld(){
    g.fillStyle=bg;g.fillRect(0,0,w,h);g.font='italic 1000 97px Arial';g.fillStyle=fg;g.textAlign='center';g.fillText(str,w/2,100,w*.94)
   })})
  }
- let gantry=label('///  REDLINE   GP','#121826','white'),sign=label('PORTO  AZZURRO','#004abb','white'),check=flat('white',{map:tex(1024,64,g=>{for(let j=0;j<2;j++)for(let i=0;i<32;i++){g.fillStyle=(j+i)%2?'white':'#191919';g.fillRect(i*32,j*32,32,32)}})})
+ let gantry=label('///  REDLINE   GP','#121826','white'),sign=label(circuit.name.toUpperCase(),circuit.accent,'white'),check=flat('white',{map:tex(1024,64,g=>{for(let j=0;j<2;j++)for(let i=0;i<32;i++){g.fillStyle=(j+i)%2?'white':'#191919';g.fillRect(i*32,j*32,32,32)}})})
  inst(0,0,.027,16,.018,1,check)
  for(let i=0;i<12;i++)for(let a of [-1,1]){
   inst(-5-i*8,a*2.55,.025,2.9,.027,.13,'#ffffff')
@@ -290,9 +302,9 @@ function createWorld(){
  })
  let building=flat('white',{map:tower})
  for(let i=0;i<L;i+=35){
-  if(i>850&&i<1650||i>2960&&i<3700||i>4900&&i<5450)continue
+  if(circuit.relief>2||i>850&&i<1650||i>2960&&i<3700||i>4900&&i<5450)continue
   let side=i<550||i>4360?-1:1,h=15+random()*67
-  inst(i,side*(68+random()*93),h*.5-17,21+random()*21,h,26,building)
+  inst(i,side*(65+random()*44),h*.5-17,21+random()*21,h,26,building)
  }
  const crowd=flat('white',{map:tex(512,128,(g,w,h)=>{
   g.fillStyle='#243247';g.fillRect(0,0,w,h)
