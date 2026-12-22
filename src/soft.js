@@ -138,7 +138,7 @@ export class Soft{
     poly(i?'#6e7990':'#918aa0',x-W*.135,horizon,x,horizon-h+i*.04*H,x+W*.126,horizon)
    }
   }
-  rect(0,horizon-3,W,H,circuit.relief>2?'#365644':'#397890')
+  rect(0,horizon-3,W,H,circuit.relief>2?'#71687a':'#397890')
   this.anchors=[]
   const rivals=r.cars.filter(a=>a!==p&&(!a.dnf||blastAge(a,r.time)<2.45)&&!a.done).map(a=>({a,d:diff(a.s,p.s)+distance})).filter(a=>a.d>1.7&&a.d<330)
   const vehicle=(a,x,y,w)=>{

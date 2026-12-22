@@ -2,8 +2,8 @@ import {rims,rimID,wheelFace} from './rims.js?v=9'
 import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
-import {Soft} from './soft.js?v=11'
-import {View} from './world.js?v=13'
+import {Soft} from './soft.js?v=12'
+import {View} from './world.js?v=14'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
@@ -375,25 +375,30 @@ function useRoute(id){
  if(prev===circuit&&coord)return
  const xs=track.map(p=>p.x),zs=track.map(p=>p.z)
  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...zs),bottom=Math.max(...zs)
- const scale=Math.min(380/(right-left),338/(bottom-top))
- coord=p=>[211+(p.x-(left+right)/2)*scale,190+(p.z-(top+bottom)/2)*scale]
+ const scale=Math.min(298/(right-left),338/(bottom-top))
+ coord=p=>[253+(p.x-(left+right)/2)*scale,190+(p.z-(top+bottom)/2)*scale]
  const g=outline.getContext('2d')
  g.clearRect(0,0,422,380)
  g.beginPath();for(let i=0;i<L;i+=12)g.lineTo(...coord(track[i]));g.closePath()
  g.lineJoin='round';g.lineWidth=17;g.strokeStyle='#0d1725ab';g.stroke();g.lineWidth=7;g.strokeStyle='#fbfdff';g.stroke()
- // Offset the flag so the grid of cars never covers it.
+ // A stripe crosses the exact timing line. Keep the flag outside the
+ // circuit so clustered cars cannot obscure it, even on a small HUD.
  const [x,y]=coord(track[0]).map(Math.round)
- g.fillStyle='#090d16'
- g.fillRect(x-13,y-5,39,10)
- g.fillRect(x+18,y-45,6,50)
- g.fillRect(x+18,y-45,46,36)
- g.fillStyle='#fff'
- g.fillRect(x-11,y-2,33,4)
- g.fillRect(x+20,y-42,2,44)
+ g.fillStyle='#080910';g.fillRect(x-36,y-8,57,16)
+ g.fillStyle='#fff';g.fillRect(x-34,y-4,53,8)
+}
+function finishFlag(g){
+ const [x,y]=coord(track[0]).map(Math.round)
+ g.save()
+ g.translate(x-100,y-69)
+ g.fillStyle='#080910';g.fillRect(0,0,82,64);g.fillRect(70,55,12,22)
+ g.fillStyle='#fff';g.fillRect(74,56,4,16)
+ g.fillRect(3,3,76,58)
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
-  g.fillStyle=(row+col)%2?'#080808':'#fff'
-  g.fillRect(x+21+col*10,y-42+row*10,10,10)
+  g.fillStyle=(row+col)%2?'#000':'#fff'
+  g.fillRect(5+col*18,5+row*18,18,18)
  }
+ g.restore()
 }
 function drawMap(c,cars=[],focus=myID){
  const g=c.getContext('2d')
@@ -402,6 +407,7 @@ function drawMap(c,cars=[],focus=myID){
   if(a.dnf)continue
   g.beginPath();g.arc(...coord(point(a.s)),a.id===focus?14:10,0,Math.PI*2);g.fillStyle=a.id===focus?'#56fff0':paints[a.paint][2];g.fill();g.lineWidth=4;g.strokeStyle='#090819';g.stroke()
  }
+ finishFlag(g)
 }
 function signal(msg,duration=1050){
  $('signal').textContent=msg;clearTimeout(signalTimer);signalTimer=setTimeout(()=>$('signal').textContent='',duration)
