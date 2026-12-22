@@ -208,7 +208,9 @@ function createWorld(){
   }
  })
  let sky=mesh(world,new T.SphereGeometry(1140,64,32),flat('white',{map:skyMap,side:T.BackSide,fog:false,depthWrite:false}));sky.renderOrder=-2;world.userData.sky=sky
- let ground=mesh(world,new T.PlaneGeometry(6000,6000),flat(circuit.relief>2?'#365644':'#397f94'),700,-16,0);ground.rotation.x=-pi/2
+ // Keep the landscape below the lowest road surface, including downhill sections.
+ const floor=Math.min(-16,...track.map(p=>p.y-6))
+ let ground=mesh(world,new T.PlaneGeometry(6000,6000),flat(circuit.relief>2?'#365644':'#397f94'),700,floor,0);ground.rotation.x=-pi/2
  let asphalt=tex(1024,1024,(g,w,h)=>{
   let a=g.createImageData(w,h)
   for(let i=0;i<a.data.length;i+=4){

@@ -3,7 +3,7 @@ import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
 import {Soft} from './soft.js?v=11'
-import {View} from './world.js?v=12'
+import {View} from './world.js?v=13'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
@@ -381,6 +381,19 @@ function useRoute(id){
  g.clearRect(0,0,422,380)
  g.beginPath();for(let i=0;i<L;i+=12)g.lineTo(...coord(track[i]));g.closePath()
  g.lineJoin='round';g.lineWidth=17;g.strokeStyle='#0d1725ab';g.stroke();g.lineWidth=7;g.strokeStyle='#fbfdff';g.stroke()
+ // Offset the flag so the grid of cars never covers it.
+ const [x,y]=coord(track[0]).map(Math.round)
+ g.fillStyle='#090d16'
+ g.fillRect(x-13,y-5,39,10)
+ g.fillRect(x+18,y-45,6,50)
+ g.fillRect(x+18,y-45,46,36)
+ g.fillStyle='#fff'
+ g.fillRect(x-11,y-2,33,4)
+ g.fillRect(x+20,y-42,2,44)
+ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
+  g.fillStyle=(row+col)%2?'#080808':'#fff'
+  g.fillRect(x+21+col*10,y-42+row*10,10,10)
+ }
 }
 function drawMap(c,cars=[],focus=myID){
  const g=c.getContext('2d')
