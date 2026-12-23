@@ -3,24 +3,54 @@ const PREFIX='redlinegp-v3-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>letters[n%letters.length]).join('')
 export class Room{
  constructor(key,host,receive,fail,status){
-  this.key=key;this.host=host;this.peers=new Map()
+  this.key=key;this.host=host;this.peers=new Map();this.fast=new Map();this.serial=0;this.lastInput=new Map()
   const target=PREFIX+key
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true})
   const error=message=>{if(!this.dead)fail(message)}
   const connect=c=>{
    if(!c)return error('Could not reach the host.')
+   const deliver=data=>{
+    if(this.dead||!data||typeof data!=='object')return
+    if(data.type==='input'&&Number.isSafeInteger(data.seq)){
+     if(data.seq<=(this.lastInput.get(c.peer)??-1))return
+     this.lastInput.set(c.peer,data.seq)
+    }
+    receive(data,c.peer,true)
+   }
    const active=()=>{
+    if(this.peers.get(c.peer)===c)return
     if(this.dead){c.close();return}
-    this.peers.set(c.peer,c);receive({type:'connect'},c.peer)
+    this.peers.set(c.peer,c)
+    // Keep critical lobby/results messages reliable; use an unordered,
+    // zero-retransmit channel for replaceable input and position packets.
+    try{
+     const dc=c.peerConnection.createDataChannel('rgp-realtime',{negotiated:true,id:42,ordered:false,maxRetransmits:0})
+     const fast={dc,ready:false};this.fast.set(c.peer,fast)
+     const probe=()=>{if(dc.readyState==='open'&&!fast.ready)dc.send('{"type":"probe"}')}
+     dc.onopen=probe
+     dc.onmessage=e=>{
+      if(this.dead||this.peers.get(c.peer)!==c)return
+      try{
+       const data=JSON.parse(e.data)
+       if(data.type==='probe'){dc.send('{"type":"ack"}');return}
+       if(data.type==='ack'){fast.ready=true;clearInterval(fast.timer);return}
+       if(data.type==='frame'||data.type==='input'||data.type==='state'&&!data.final)deliver(data)
+      }catch{}
+     }
+     fast.timer=setInterval(probe,500)
+     dc.onclose=()=>{clearInterval(fast.timer);fast.ready=false}
+    }catch{} // Old browsers/peers retain the normal connection.
+    receive({type:'connect'},c.peer)
    }
    c.on('open',active)
    c.on('data',data=>{
     if(this.dead||!data||typeof data!=='object')return
     if(!this.peers.has(c.peer)&&c.open)active()
-    if(this.peers.get(c.peer)===c)receive(data,c.peer,true)
+    if(this.peers.get(c.peer)===c)deliver(data)
    })
    const lost=()=>{
     if(!this.dead&&this.peers.get(c.peer)===c&&this.peers.delete(c.peer)){
+     this.dropFast(c.peer)
      if(host)receive({type:'lost'},c.peer)
      else error('The host disconnected.')
     }
@@ -49,14 +79,26 @@ export class Room{
   })
   this.peer.on('disconnected',()=>{if(!this.dead&&!this.peer.destroyed&&this.id)this.peer.reconnect()})
  }
+ dropFast(id){
+  const fast=this.fast.get(id);if(fast){clearInterval(fast.timer);fast.dc.close();this.fast.delete(id)}
+  this.lastInput.delete(id)
+ }
  send(data,id){
+  if(data.type==='input')data={...data,seq:++this.serial}
+  const realtime=data.type==='frame'||data.type==='input'||data.type==='state'&&!data.final
+  let json
   for(let c of this.peers.values())if(c.open&&(!id||id===c.peer)){
    // Avoid queueing obsolete positions behind a slow connection.
    // Start, final results and rematch messages must always get through.
+   const fast=this.fast.get(c.peer)
+   if(realtime&&fast?.ready&&fast.dc.readyState==='open'){
+    if(fast.dc.bufferedAmount>2048)continue
+    try{fast.dc.send(json??=JSON.stringify(data));continue}catch{fast.ready=false}
+   }
    if((data.type==='frame'||(data.type==='state'&&!data.final))&&c.dataChannel?.bufferedAmount>2048)continue
    if(data.type==='input'&&c.dataChannel?.bufferedAmount>1024)continue
    c.send(data)
   }
  }
- close(){this.dead=true;clearInterval(this.retry);this.peer.destroy();this.peers.clear()}
+ close(){this.dead=true;clearInterval(this.retry);for(const id of this.fast.keys())this.dropFast(id);this.peer.destroy();this.peers.clear()}
 }

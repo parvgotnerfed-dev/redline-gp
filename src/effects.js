@@ -38,7 +38,7 @@ function field(kind,width,height){
  const soot=kind==='soot',blast=kind==='blast'
  let frame=-1
  return time=>{
-  const tick=Math.floor(time*30)
+  const tick=Math.floor(time*24)
   if(tick===frame)return canvas
   frame=tick
   const drift=tick*(soot?1.35:blast?3.1:5.7)
@@ -120,10 +120,10 @@ function draw(g,p,t,x,y,k,pilot){
 }
 export class Effects{
  constructor(canvas){this.el=canvas;this.g=canvas.getContext('2d');this.dirty=false}
- begin(r){
+ begin(r,scale=1){
   const active=r.cars.some(p=>p.hit>0||p.damage>=50&&!p.dnf||blastAge(p,r.time)<2.45)
   if(!active&&!this.dirty)return false
-  const g=this.g,c=this.el,ratio=Math.min(1.5,devicePixelRatio)
+  const g=this.g,c=this.el,ratio=Math.min(1.25,devicePixelRatio)*scale
   const w=Math.round(screenW*ratio),h=Math.round(screenH*ratio)
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,screenW,screenH)

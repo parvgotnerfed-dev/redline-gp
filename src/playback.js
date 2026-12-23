@@ -54,33 +54,38 @@ function predict(p,prev,input,dt,time,laps){
 // Use host simulation timestamps, never arrival spacing, to interpolate.
 // The fastest recent delivery anchors the clock. Slew gently as latency
 // changes, coast for at most 100 ms on a gap, then wait for fresh data.
-const DELAY=.05,MAX_LEAD=.1
+const DELAY=.08,MAX_LEAD=.10
 export class Playback{
  constructor(grid,now){
   this.grid=grid
   this.queue=[grid]
   this.offset=grid.time-now/1000
   this.last=now
+  this.delay=DELAY;this.jitter=0;this.lastOffset=this.offset
   this.current=grid
  }
  push(frame,now){
   if(frame.round!==this.grid.round||!Number.isFinite(frame.time)||frame.time<=this.queue.at(-1).time)return false
   const offset=frame.time-now/1000
+  const variation=Math.min(.14,Math.abs(offset-this.lastOffset));this.lastOffset=offset
+  this.jitter+=.12*(variation-this.jitter)
+  const desired=clamp(DELAY+3*this.jitter,DELAY,.20)
+  this.delay+=(desired-this.delay)*(desired>this.delay?.22:.025)
   // A suspended host can lose simulation time. Re-anchor instead of
   // spending several seconds stuck at the extrapolation limit.
   if(this.offset-offset>.25)this.offset=offset
   else this.offset=Math.max(offset,this.offset-Math.max(0,now-this.last)*.000015)
   this.last=now
   this.queue.push(frame)
-  if(this.queue.length>12)this.queue.shift()
+  if(this.queue.length>24)this.queue.shift()
   return true
  }
  read(now,dt,id,input){
   const q=this.queue,prev=this.current,last=q.at(-1)
-  const target=now/1000+this.offset-DELAY
+  const target=now/1000+this.offset-this.delay
   const delta=target-(prev.time+dt)
-  let time=prev.time+dt+clamp(delta*dt*3,-dt*.05,dt*.05)
-  if(delta>.25||dt>.25)time=target
+  let time=prev.time+dt+clamp(delta*dt*4,-dt*.32,dt*.18)
+  if(delta>.55||dt>.25)time=target
   time=clamp(time,Math.max(q[0].time,prev.time),last.time+MAX_LEAD)
   while(q.length>1&&q[1].time<=time)q.shift()
   const [a,b]=q,t=b?(time-a.time)/(b.time-a.time):0

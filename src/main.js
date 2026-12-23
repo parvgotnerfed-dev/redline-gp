@@ -8,9 +8,9 @@ import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
-import {Effects} from './effects.js?v=11'
-import {Room,code} from './net.js?v=6'
-import {Playback,Poses,pack,unpack} from './playback.js?v=2'
+import {Effects} from './effects.js?v=12'
+import {Room,code} from './net.js?v=7'
+import {Playback,Poses,pack,unpack} from './playback.js?v=3'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -414,18 +414,18 @@ function signal(msg,duration=1050){
 }
 // Reduce canvas resolution only after sustained slow frames. Keep the HUD
 // at native resolution, and require several fast windows before stepping up.
-let nextMap=0,sampleTime=0,sampleFrames=0,fastWindows=0,level=0
-const scales=[1,.84,.7]
+let nextHUD=0,nextMap=0,sampleTime=0,sampleFrames=0,fastWindows=0,level=0
+const scales=[1,.85,.7,.58]
 function adaptResolution(dt){
  if(document.hidden||dt<=0||dt>.5)return
  sampleTime+=dt;sampleFrames++
- if(sampleTime<1.5)return
+ if(sampleTime<.65)return
  const fps=sampleFrames/sampleTime
  sampleTime=sampleFrames=0
  fastWindows=fps>56?fastWindows+1:0
  let next=level
- if(fps<43&&level<scales.length-1)next++
- else if(fastWindows>=5&&level>0)next--
+ if(fps<51&&level<scales.length-1)next++
+ else if(fastWindows>=12&&level>0)next--
  if(next!==level){
   fastWindows=0;level=next;view.resize(scales[level])
  }
@@ -439,7 +439,7 @@ function start(race){
  useRoute(race.route)
  if(!room||room.host)immersive()
  ready.clear();watchID=null;setSpectator(null);clearTimeout(signalTimer)
- syncSteering();nextMap=sampleTime=sampleFrames=fastWindows=0
+ syncSteering();nextHUD=nextMap=sampleTime=sampleFrames=fastWindows=0
  r=race;inputs={};sent=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
  bank=0;light=-1;stamp=0;finishTimer=0;onlineAt=performance.now()
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
@@ -538,7 +538,7 @@ function follow(p,order){
 }
 function showRace(now,focus=local()){
  const frame=poses?poses.render(r,bank):r
- const active=effects.begin(frame)
+ const active=effects.begin(frame,scales[level])
  function camera(p,side,alternate=false){
   let age=blastAge(p,r.time),burn=p.wreck!=null
   let shake=burn?Math.max(0,1.3-age*2.2):p.hit
@@ -574,7 +574,7 @@ function advance(dt,now){
   r=playback.read(now,dt,myID,u)
  }else{
   if(room)for(let i in inputs)if(now-inputs[i].at>800)delete inputs[i]
-  bank+=dt
+  bank=Math.min(bank+dt,.20)
   while(bank>=STEP){
    if(bank<STEP*2)poses.capture(r)
    if(r.time<0)r.time=Math.min(0,r.time+STEP)
@@ -633,11 +633,11 @@ function advance(dt,now){
   lapCount=p.laps.length;tone(750,.16);tone(1000,.22,.12)
   signal(p.done?'FINISH  ·  '+format(p.done):'LAP '+lapCount+'   '+format(p.laps.at(-1)),2100)
  }
- $('time').textContent=format(focus.done||focus.wreck||elapsed)
+ label('time',format(focus.done||focus.wreck||elapsed))
  label('lap',Math.min(r.laps,focus.laps.length+1)+' / '+r.laps)
  if(split)return showRace(now)
  // Keep awards, controls and impacts tied to the local driver above.
- updateHUD(focus,order,gear,rev,now)
+ if(now>=nextHUD){nextHUD=now+33;updateHUD(focus,order,gear,rev,now)}
  showRace(now,focus)
 }
 function updateHUD(p,order,gear,rev,now){
@@ -744,7 +744,7 @@ function loop(now){
  let dt=Math.max(0,(now-last)/1000);last=now
  if(mode==='race'&&!paused){
   adaptResolution(dt)
-  advance(Math.min(.8,dt),now)
+  advance(Math.min(.2,dt),now)
  }else if(mode==='home'||mode==='garage'){
   if(!closeUp()&&now-lastFrame>32){
    view.preview(preview,mode,now/1000,mode==='garage'&&shop==='rims'?rimPreview:profile.rim)
