@@ -57,7 +57,8 @@ export class Room{
      else error('The host disconnected.')
     }
    }
-   c.on('close',lost);c.on('error',lost)
+   c.on('close',()=>{if(this.pending===c)this.pending=null;lost()})
+   c.on('error',()=>{if(this.pending===c)this.pending=null;lost()})
    c.on('iceStateChanged',state=>{
     if(!host&&state==='checking'){
      clearInterval(this.lookupTimer);this.lookupTimer=null
@@ -72,8 +73,7 @@ export class Room{
    if(!host){
     status('Looking for room '+key+'…')
     const attempt=()=>{
-     if(this.dead||this.peers.size)return
-     if(this.pending&&!this.pending.open)this.pending.close()
+     if(this.dead||this.peers.size||this.pending)return
      status('Looking for room '+key+'…')
      this.pending=this.peer.connect(target,{reliable:true})
      connect(this.pending)
@@ -89,7 +89,10 @@ export class Room{
   })
   this.peer.on('connection',c=>{if(host&&this.peers.size<8)connect(c);else c.close()})
   this.peer.on('error',e=>{
-   if(e.type==='peer-unavailable'&&!host){status('Room not visible yet. Retrying…');return}
+   if(e.type==='peer-unavailable'&&!host){
+    if(this.pending){const pending=this.pending;this.pending=null;pending.close()}
+    status('Room not visible yet. Retrying…');return
+   }
    if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
    else if(e.type==='unavailable-id')error('Room code in use. Create another room.')
    else if(!this.peers.size)error('Connection unavailable. Try another network.')
