@@ -1,12 +1,19 @@
 import {Peer} from './vendor.js'
 const PREFIX='redlinegp-v3-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const ICE_SERVERS=[
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:'stun:stun.cloudflare.com:3478'}
+]
 export const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>letters[n%letters.length]).join('')
 export class Room{
  constructor(key,host,receive,fail,status){
-  this.key=key;this.host=host;this.peers=new Map();this.fast=new Map();this.serial=0;this.lastInput=new Map()
+  this.key=key;this.host=host;this.peers=new Map();this.serial=0;this.lastInput=new Map()
   const target=PREFIX+key
-  this.pending=null
-  this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true})
+  this.pending=null;this.joined=false;this.dead=false
+  this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{
+   debug:1,secure:true,
+   config:{iceServers:ICE_SERVERS}
+  })
   const error=message=>{if(!this.dead)fail(message)}
   const connect=c=>{
    if(!c)return error('Could not reach the host.')
@@ -23,25 +30,6 @@ export class Room{
     if(this.dead){c.close();return}
     this.peers.set(c.peer,c)
     if(!host){clearInterval(this.lookupTimer);this.lookupTimer=null;this.pending=null}
-    // Keep critical lobby/results messages reliable; use an unordered,
-    // zero-retransmit channel for replaceable input and position packets.
-    try{
-     const dc=c.peerConnection.createDataChannel('rgp-realtime',{negotiated:true,id:42,ordered:false,maxRetransmits:0})
-     const fast={dc,ready:false};this.fast.set(c.peer,fast)
-     const probe=()=>{if(dc.readyState==='open'&&!fast.ready)dc.send('{"type":"probe"}')}
-     dc.onopen=probe
-     dc.onmessage=e=>{
-      if(this.dead||this.peers.get(c.peer)!==c)return
-      try{
-       const data=JSON.parse(e.data)
-       if(data.type==='probe'){dc.send('{"type":"ack"}');return}
-       if(data.type==='ack'){fast.ready=true;clearInterval(fast.timer);return}
-       if(data.type==='frame'||data.type==='input'||data.type==='state'&&!data.final)deliver(data)
-      }catch{}
-     }
-     fast.timer=setInterval(probe,500)
-     dc.onclose=()=>{clearInterval(fast.timer);fast.ready=false}
-    }catch{} // Old browsers/peers retain the normal connection.
     receive({type:'connect'},c.peer)
    }
    c.on('open',active)
@@ -51,20 +39,25 @@ export class Room{
     if(this.peers.get(c.peer)===c)deliver(data)
    })
    const lost=()=>{
-    if(!this.dead&&this.peers.get(c.peer)===c&&this.peers.delete(c.peer)){
-     this.dropFast(c.peer)
-     if(host)receive({type:'lost'},c.peer)
-     else error('The host disconnected.')
-    }
+    if(this.dead||this.peers.get(c.peer)!==c)return
+    this.peers.delete(c.peer);this.lastInput.delete(c.peer)
+    if(host)receive({type:'lost'},c.peer)
+    else error('The host disconnected.')
    }
    c.on('close',()=>{if(this.pending===c)this.pending=null;lost()})
    c.on('error',()=>{if(this.pending===c)this.pending=null;lost()})
    c.on('iceStateChanged',state=>{
-    if(!host&&state==='checking'){
+    if(host)return
+    if(state==='checking'){
      clearInterval(this.lookupTimer);this.lookupTimer=null
      status('Host found. Establishing a direct connection…')
+    }else if(state==='connected'||state==='completed'){
+     status('Direct connection established. Joining the lobby…')
+    }else if(state==='failed'){
+     error('The direct connection was blocked by the network. Try another network.')
+    }else if(state==='disconnected'){
+     status('Connection interrupted. Waiting for the network…')
     }
-    if(state==='failed'&&!host)error('Direct connection failed. Try another network.')
    })
   }
   this.peer.on('open',id=>{
@@ -79,12 +72,10 @@ export class Room{
      connect(this.pending)
     }
     attempt()
-    // PeerJS can report peer-unavailable during a signalling race while the
-    // host is still registering its room ID. Retry discovery until the lobby
-    // timeout in main.js, rather than treating the first miss as final.
     this.lookupTimer=setInterval(attempt,1800)
-    // Once the data channel opens, repeat the hello until the lobby responds.
-    this.retry=setInterval(()=>{if(this.peers.size&&!this.joined)receive({type:'connect'},target)},1300)
+    this.retry=setInterval(()=>{
+     if(this.peers.size&&!this.joined)receive({type:'connect'},target)
+    },1300)
    }else receive({type:'open'},id)
   })
   this.peer.on('connection',c=>{if(host&&this.peers.size<8)connect(c);else c.close()})
@@ -95,30 +86,32 @@ export class Room{
    }
    if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
    else if(e.type==='unavailable-id')error('Room code in use. Create another room.')
-   else if(!this.peers.size)error('Connection unavailable. Try another network.')
+   else if(e.type==='webrtc')error('The browser could not establish a direct WebRTC connection.')
+   else if(!this.peers.size)error('Connection unavailable ('+e.type+'). Try again or use another network.')
   })
-  this.peer.on('disconnected',()=>{if(!this.dead&&!this.peer.destroyed&&this.id)this.peer.reconnect()})
- }
- dropFast(id){
-  const fast=this.fast.get(id);if(fast){clearInterval(fast.timer);fast.dc.close();this.fast.delete(id)}
-  this.lastInput.delete(id)
+  this.peer.on('disconnected',()=>{
+   if(!this.dead&&!this.peer.destroyed&&this.id){
+    status('Reconnecting to the signalling server…')
+    this.peer.reconnect()
+   }
+  })
  }
  send(data,id){
   if(data.type==='input')data={...data,seq:++this.serial}
   const realtime=data.type==='frame'||data.type==='input'||data.type==='state'&&!data.final
-  let json
-  for(let c of this.peers.values())if(c.open&&(!id||id===c.peer)){
-   // Avoid queueing obsolete positions behind a slow connection.
-   // Start, final results and rematch messages must always get through.
-   const fast=this.fast.get(c.peer)
-   if(realtime&&fast?.ready&&fast.dc.readyState==='open'){
-    if(fast.dc.bufferedAmount>2048)continue
-    try{fast.dc.send(json??=JSON.stringify(data));continue}catch{fast.ready=false}
-   }
-   if((data.type==='frame'||(data.type==='state'&&!data.final))&&c.dataChannel?.bufferedAmount>2048)continue
-   if(data.type==='input'&&c.dataChannel?.bufferedAmount>1024)continue
+  for(const c of this.peers.values())if(c.open&&(!id||id===c.peer)){
+   // Discard replaceable updates rather than letting old positions queue up.
+   // Lobby, start, final results and rematch messages remain reliable.
+   const buffered=c.dataChannel?.bufferedAmount??0
+   if((data.type==='frame'||data.type==='state'&&!data.final)&&buffered>2048)continue
+   if(data.type==='input'&&buffered>1024)continue
    c.send(data)
   }
  }
- close(){this.dead=true;clearInterval(this.retry);clearInterval(this.lookupTimer);this.pending=null;for(const id of this.fast.keys())this.dropFast(id);this.peer.destroy();this.peers.clear()}
+ close(){
+  this.dead=true;clearInterval(this.retry);clearInterval(this.lookupTimer)
+  this.pending?.close();this.pending=null
+  for(const c of this.peers.values())c.close()
+  this.peer.destroy();this.peers.clear();this.lastInput.clear()
+ }
 }
