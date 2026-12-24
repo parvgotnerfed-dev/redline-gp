@@ -9,7 +9,7 @@ import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
-import {Room,code} from './net.js?v=8'
+import {Room,code} from './net.js?v=9'
 import {Playback,Poses,pack,unpack} from './playback.js?v=4'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
@@ -743,8 +743,8 @@ addEventListener('blur',clearKeys)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='race'&&!room&&overlay.hidden)settings();clearKeys()})
 addEventListener('resize',()=>{layout();clearKeys();view.resize();lastFrame=0;if(paused&&r)showRace(performance.now())})
 addEventListener('contextmenu',e=>{if(mode==='race')e.preventDefault()})
-function loop(now){
- requestAnimationFrame(loop)
+function loop(now,background){
+ if(background!==true)requestAnimationFrame(loop)
  let dt=Math.max(0,(now-last)/1000);last=now
  if(mode==='race'&&!paused){
   adaptResolution(dt)
@@ -757,6 +757,12 @@ function loop(now){
  }
 }
 save();home()
+// Animation frames stop in a hidden tab. A worker timer keeps the host's race
+// running for everyone else. Phones may still suspend the whole app.
+try{
+ const ticker=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'})))
+ ticker.onmessage=()=>{if(document.hidden&&room?.host&&mode==='race'&&!paused)loop(performance.now(),true)}
+}catch{}
 const query=new URL(location.href)
 if(query.searchParams.has('room')){
  const invite=query.searchParams.get('room').trim().toUpperCase()

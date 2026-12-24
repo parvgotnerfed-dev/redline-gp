@@ -7,6 +7,21 @@ export class Room{
   const target=PREFIX+key
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true})
   const error=message=>{if(!this.dead)fail(message)}
+  let attempts=0,pending
+  // A lost offer or failed ICE check gets fresh attempts before giving up.
+  const join=message=>{
+   if(this.dead||this.joined||this.peers.size)return
+   clearTimeout(this.attempt)
+   const old=pending;pending=null;old?.close()
+   if(attempts>=3)return error(message)
+   if(attempts++)status('Retrying connection ('+attempts+'/3)…')
+   // Still waiting on signalling: this attempt is spent, try again later.
+   if(!this.peer.disconnected){pending=this.peer.connect(target,{reliable:true});connect(pending)}
+   this.attempt=setTimeout(()=>join(message),9000)
+  }
+  // Phones drop the signalling socket while the app is in the background.
+  this.wake=()=>{if(!document.hidden&&!this.dead&&this.peer.disconnected&&!this.peer.destroyed)this.peer.reconnect()}
+  globalThis.document?.addEventListener('visibilitychange',this.wake)
   const connect=c=>{
    if(!c)return error('Could not reach the host.')
    const active=()=>{
@@ -27,12 +42,12 @@ export class Room{
      this.dropFast(c.peer)
      if(host)receive({type:'lost'},c.peer)
      else error('The host disconnected.')
-    }else if(!host&&!this.dead&&!this.joined&&!this.peers.size)error('Could not establish a connection to the host.')
+    }else if(!host&&c===pending)join('Could not establish a connection to the host.')
    }
    c.on('close',lost);c.on('error',lost)
    c.on('iceStateChanged',state=>{
     if(!host&&state==='checking')status('Host found. Establishing a direct connection…')
-    if(state==='failed'&&!host)error('Direct connection failed. Try another network.')
+    if(state==='failed'&&!host&&c===pending)join('Direct connection failed. Try another network.')
    })
    if(c.open)active()
   }
@@ -41,14 +56,17 @@ export class Room{
    this.id=id
    if(!host){
     status('Looking for room '+key+'…')
-    connect(this.peer.connect(target,{reliable:true}))
+    join('Could not establish a connection to the host.')
     // Repeat the join until acknowledged, including after a busy host tab resumes.
     this.retry=setInterval(()=>{if(this.joined){clearInterval(this.retry);return}if(this.peers.size)receive({type:'connect'},target)},1300)
    }else receive({type:'open'},id)
   })
   this.peer.on('connection',c=>{if(host&&this.peers.size<8)connect(c);else c.close()})
   this.peer.on('error',e=>{
-   if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
+   // An open room survives a dropped signalling socket and reconnects.
+   if(host&&this.id&&['network','disconnected','socket-error','socket-closed','server-error'].includes(e.type))return
+   if(e.type==='peer-unavailable'&&!host&&attempts<3){clearTimeout(this.attempt);this.attempt=setTimeout(()=>join('Room not found. Check the code with your host.'),2000)}
+   else if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
    else if(e.type==='unavailable-id')error('Room code in use. Create another room.')
    else if(!this.peers.size)error('Connection unavailable. Try another network.')
   })
@@ -106,5 +124,5 @@ export class Room{
    c.send(data)
   }
  }
- close(){this.dead=true;clearInterval(this.retry);for(const id of this.fast.keys())this.dropFast(id);this.peer.destroy();this.peers.clear()}
+ close(){this.dead=true;clearInterval(this.retry);clearTimeout(this.attempt);globalThis.document?.removeEventListener('visibilitychange',this.wake);for(const id of this.fast.keys())this.dropFast(id);this.peer.destroy();this.peers.clear()}
 }
