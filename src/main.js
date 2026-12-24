@@ -9,8 +9,8 @@ import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
-import {Room,code} from './net.js?v=9'
-import {Playback,Poses,pack,unpack} from './playback.js?v=4'
+import {Room,code} from './net.js?v=10'
+import {Playback,Poses,pack,unpack} from './playback.js?v=5'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -568,10 +568,10 @@ function advance(dt,now){
  inputs[myID]=u
  if(guest){
   if(now-onlineAt>20000)return fail('Lost the host connection.')
-  // Button edges go out on the next paint. Limit continuous thumb motion
-  // to 60 Hz, with a heartbeat to keep held controls alive.
+  // Button edges go out immediately. Refresh held controls at 30 Hz,
+  // with faster intermediate updates when steering changes.
   const edge=!sent||sent.gas!==u.gas||sent.brake!==u.brake||(!sent.turn!==!u.turn)||sent.turn*u.turn<0
-  if(racing(local())&&(edge||now-stamp>=80||sent.turn!==u.turn&&now-stamp>=25)){
+  if(racing(local())&&(edge||now-stamp>=1000/30||sent.turn!==u.turn&&now-stamp>=25)){
    room.send({type:'input',round:r.round,...u})
    stamp=now;sent=u
   }

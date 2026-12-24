@@ -7,17 +7,24 @@ export class Room{
   const target=PREFIX+key
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true})
   const error=message=>{if(!this.dead)fail(message)}
-  let attempts=0,pending
-  // A lost offer or failed ICE check gets fresh attempts before giving up.
+  let attempts=0,pending,joinStarted=0
+  const JOIN_TIMEOUT=27000
+  // Retry within the lobby's 30-second window; PeerServer can take several
+  // seconds to report an unavailable room, and ICE checks need time to finish.
   const join=message=>{
    if(this.dead||this.joined||this.peers.size)return
+   if(!joinStarted)joinStarted=Date.now()
    clearTimeout(this.attempt)
+   if(Date.now()-joinStarted>=JOIN_TIMEOUT)return error(message)
    const old=pending;pending=null;old?.close()
-   if(attempts>=3)return error(message)
-   if(attempts++)status('Retrying connection ('+attempts+'/3)…')
-   // Still waiting on signalling: this attempt is spent, try again later.
-   if(!this.peer.disconnected){pending=this.peer.connect(target,{reliable:true});connect(pending)}
-   this.attempt=setTimeout(()=>join(message),9000)
+   attempts++
+   if(attempts>1)status('Retrying connection ('+attempts+')…')
+   if(this.peer.disconnected&&!this.peer.destroyed){
+    try{this.peer.reconnect()}catch{}
+   }else if(!this.peer.destroyed){
+    try{pending=this.peer.connect(target,{reliable:true});connect(pending)}catch{pending=null}
+   }
+   this.attempt=setTimeout(()=>join(message),Math.max(250,Math.min(9000,JOIN_TIMEOUT-(Date.now()-joinStarted))))
   }
   // Phones drop the signalling socket while the app is in the background.
   this.wake=()=>{if(!document.hidden&&!this.dead&&this.peer.disconnected&&!this.peer.destroyed)this.peer.reconnect()}
@@ -63,12 +70,20 @@ export class Room{
   })
   this.peer.on('connection',c=>{if(host&&this.peers.size<8)connect(c);else c.close()})
   this.peer.on('error',e=>{
-   // An open room survives a dropped signalling socket and reconnects.
-   if(host&&this.id&&['network','disconnected','socket-error','socket-closed','server-error'].includes(e.type))return
-   if(e.type==='peer-unavailable'&&!host&&attempts<3){clearTimeout(this.attempt);this.attempt=setTimeout(()=>join('Room not found. Check the code with your host.'),2000)}
-   else if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
+   // A failed guest ICE attempt must not tear down the host's room.
+   // Signalling and WebRTC errors are retried during the join window.
+   const transient=['network','disconnected','socket-error','socket-closed','server-error','webrtc']
+   if(host&&this.id&&transient.includes(e.type))return
+   if(e.type==='peer-unavailable'&&!host){
+    clearTimeout(this.attempt)
+    this.attempt=setTimeout(()=>join('Room not found. Check the code with your host.'),Math.min(4000,1500+attempts*500))
+   }else if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
    else if(e.type==='unavailable-id')error('Room code in use. Create another room.')
-   else if(!this.peers.size)error('Connection unavailable. Try another network.')
+   else if(!host&&transient.includes(e.type)){
+    if(this.peer.disconnected&&!this.peer.destroyed){try{this.peer.reconnect()}catch{}}
+    clearTimeout(this.attempt)
+    this.attempt=setTimeout(()=>join('Connection to the signalling service failed. Check your network.'),1500)
+   }else if(!this.peers.size)error('Connection unavailable. Try another network.')
   })
   this.peer.on('disconnected',()=>{if(!this.dead&&!this.peer.destroyed&&this.id)this.peer.reconnect()})
  }
