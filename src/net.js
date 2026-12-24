@@ -2,7 +2,8 @@ import {Peer} from './vendor.js'
 const PREFIX='redlinegp-v3-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const ICE_SERVERS=[
  {urls:'stun:stun.l.google.com:19302'},
- {urls:'stun:stun.cloudflare.com:3478'}
+ {urls:'stun:stun.cloudflare.com:3478'},
+ {urls:'stun:global.stun.twilio.com:3478'}
 ]
 export const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>letters[n%letters.length]).join('')
 export class Room{
@@ -11,8 +12,8 @@ export class Room{
   const target=PREFIX+key
   this.pending=null;this.joined=false;this.dead=false
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{
-   debug:1,secure:true,
-   config:{iceServers:ICE_SERVERS}
+   debug:2,secure:true,
+   config:{iceServers:ICE_SERVERS,sdpSemantics:'unified-plan',iceCandidatePoolSize:4}
   })
   const error=message=>{if(!this.dead)fail(message)}
   const connect=c=>{
@@ -44,8 +45,22 @@ export class Room{
     if(host)receive({type:'lost'},c.peer)
     else error('The host disconnected.')
    }
-   c.on('close',()=>{if(this.pending===c)this.pending=null;lost()})
-   c.on('error',()=>{if(this.pending===c)this.pending=null;lost()})
+   c.on('close',()=>{
+    const wasPending=this.pending===c
+    if(wasPending)this.pending=null
+    if(wasPending&&!this.dead&&!this.peers.has(c.peer)&&!host)error('The direct connection closed before it opened. ICE could not establish a peer-to-peer route.')
+    lost()
+   })
+   c.on('error',err=>{
+    const wasPending=this.pending===c
+    if(wasPending)this.pending=null
+    if(this.dead)return
+    if(this.peers.get(c.peer)===c){lost();return}
+    if(wasPending&&!host){
+     const detail=err?.message||err?.type||'WebRTC negotiation error'
+     error('Direct connection failed: '+detail)
+    }
+   })
    c.on('iceStateChanged',state=>{
     if(host)return
     if(state==='checking'){
