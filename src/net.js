@@ -14,9 +14,9 @@ export class Room{
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true,config:ICE_CONFIG})
   const error=message=>{if(!this.dead)fail(message)}
   let attempts=0,pending,joinStarted=0
-  const JOIN_TIMEOUT=24000,ATTEMPT_TIMEOUT=8000
-  // A cross-network ICE check can take longer than a same-machine connection.
-  // Give each direct/relay candidate round time to finish before replacing it.
+  const JOIN_TIMEOUT=60000
+  // Let ICE finish its connectivity checks. Restart only on an explicit failure,
+  // not simply because a slow candidate check has taken eight seconds.
   const join=message=>{
    if(this.dead||this.joined||this.peers.size)return
    if(!joinStarted)joinStarted=Date.now()
@@ -30,7 +30,7 @@ export class Room{
    }else if(!this.peer.destroyed){
     try{pending=this.peer.connect(target,{reliable:true});connect(pending)}catch{pending=null}
    }
-   this.attempt=setTimeout(()=>join(message),Math.max(250,Math.min(ATTEMPT_TIMEOUT,JOIN_TIMEOUT-(Date.now()-joinStarted))))
+   this.attempt=setTimeout(()=>join(message),Math.max(250,JOIN_TIMEOUT-(Date.now()-joinStarted)))
   }
   // Phones drop the signalling socket while the app is in the background.
   this.wake=()=>{if(!document.hidden&&!this.dead&&this.peer.disconnected&&!this.peer.destroyed)this.peer.reconnect()}
