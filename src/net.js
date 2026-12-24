@@ -1,19 +1,9 @@
 import {Peer} from './vendor.js'
 const PREFIX='redlinegp-v3-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+// Explicit STUN-only configuration. PeerJS defaults include TURN relays,
+// so keep this explicit to avoid silently depending on a relay service.
 const ICE_CONFIG={
- iceServers:[
-  {urls:'stun:stun.l.google.com:19302'},
-  {
-   urls:[
-    'turn:eu-0.turn.peerjs.com:3478',
-    'turn:us-0.turn.peerjs.com:3478',
-    'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
-    'turn:us-0.turn.peerjs.com:3478?transport=tcp'
-   ],
-   username:'peerjs',
-   credential:'peerjsp'
-  }
- ],
+ iceServers:[{urls:'stun:stun.l.google.com:19302'}],
  sdpSemantics:'unified-plan'
 }
 export const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>letters[n%letters.length]).join('')
@@ -24,7 +14,7 @@ export class Room{
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true,config:ICE_CONFIG})
   const error=message=>{if(!this.dead)fail(message)}
   let attempts=0,pending,joinStarted=0
-  const JOIN_TIMEOUT=57000,ATTEMPT_TIMEOUT=24000
+  const JOIN_TIMEOUT=24000,ATTEMPT_TIMEOUT=8000
   // A cross-network ICE check can take longer than a same-machine connection.
   // Give each direct/relay candidate round time to finish before replacing it.
   const join=message=>{
@@ -34,7 +24,7 @@ export class Room{
    if(Date.now()-joinStarted>=JOIN_TIMEOUT)return error(message)
    const old=pending;pending=null;old?.close()
    attempts++
-   if(attempts>1)status('Retrying network path ('+attempts+')…')
+   if(attempts>1)status('Retrying direct connection ('+attempts+')…')
    if(this.peer.disconnected&&!this.peer.destroyed){
     try{this.peer.reconnect()}catch{}
    }else if(!this.peer.destroyed){
@@ -69,10 +59,10 @@ export class Room{
    }
    c.on('close',lost);c.on('error',lost)
    c.on('iceStateChanged',state=>{
-    if(!host&&state==='checking')status('Host found. Checking direct and relay routes…')
+    if(!host&&state==='checking')status('Host found. Checking direct connection…')
     if(state==='failed'&&!host&&c===pending){
-     status('Network route failed. Trying another route…')
-     join('Could not establish a route to the host. Try the phone on Wi-Fi or disable VPN/data saver.')
+     status('Direct connection failed. Retrying…')
+     join('Could not establish a direct connection. This network may block peer-to-peer traffic.')
     }
    })
    if(c.open)active()

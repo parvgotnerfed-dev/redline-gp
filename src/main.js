@@ -9,7 +9,7 @@ import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
-import {Room,code} from './net.js?v=11'
+import {Room,code} from './net.js?v=12'
 import {Playback,Poses,pack,unpack} from './playback.js?v=5'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
@@ -224,7 +224,7 @@ function friends(key='',autoJoin=false){
   immersive();profile.name=clean($('name').value);save();home()
   panel('Multiplayer','Connecting…','<p id="joining">Opening a connection to the grid.</p>',exit)
   players=[];hostReady=false
-  waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),65000)
+  waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),30000)
   try{room=new Room(k,host,receive,fail,msg=>{if($('joining'))$('joining').textContent=msg})}catch{fail('This browser could not start a peer connection.')}
  }
  click('split',()=>{
