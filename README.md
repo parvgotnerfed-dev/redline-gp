@@ -32,7 +32,7 @@ Guests draw the field on a shared timeline about 60 to 110 ms behind the estimat
 
 Choose **Rematch** on the results screen to vote for another race in the same room. The count shows how many connected drivers are ready. Tap **Ready** to cancel your vote. When everyone still connected is ready (at least two drivers), a fresh countdown starts with the same distance and cars. In split-screen, **Rematch** restarts immediately.
 
-PeerJS uses its public signalling service to establish direct WebRTC connections. Restrictive firewalls or NAT can prevent a connection. There is no dedicated game server, account sync or competitive anti-cheat service.
+PeerJS uses its public signalling service to establish WebRTC connections. The game tries direct paths and the public PeerJS TURN relay over UDP and TCP; restrictive firewalls, carrier NAT or unavailable relay service can still prevent a connection. TURN-relayed games may add latency because traffic passes through a relay. There is no dedicated game server, account sync or competitive anti-cheat service.
 
 ## Grand Prix
 

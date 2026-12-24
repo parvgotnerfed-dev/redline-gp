@@ -1,16 +1,32 @@
 import {Peer} from './vendor.js'
 const PREFIX='redlinegp-v3-',letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const ICE_CONFIG={
+ iceServers:[
+  {urls:'stun:stun.l.google.com:19302'},
+  {
+   urls:[
+    'turn:eu-0.turn.peerjs.com:3478',
+    'turn:us-0.turn.peerjs.com:3478',
+    'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
+    'turn:us-0.turn.peerjs.com:3478?transport=tcp'
+   ],
+   username:'peerjs',
+   credential:'peerjsp'
+  }
+ ],
+ sdpSemantics:'unified-plan'
+}
 export const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>letters[n%letters.length]).join('')
 export class Room{
  constructor(key,host,receive,fail,status){
   this.receive=receive;this.key=key;this.host=host;this.peers=new Map();this.fast=new Map();this.serial=0;this.lastInput=new Map()
   const target=PREFIX+key
-  this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true})
+  this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true,config:ICE_CONFIG})
   const error=message=>{if(!this.dead)fail(message)}
   let attempts=0,pending,joinStarted=0
-  const JOIN_TIMEOUT=27000
-  // Retry within the lobby's 30-second window; PeerServer can take several
-  // seconds to report an unavailable room, and ICE checks need time to finish.
+  const JOIN_TIMEOUT=57000,ATTEMPT_TIMEOUT=24000
+  // A cross-network ICE check can take longer than a same-machine connection.
+  // Give each direct/relay candidate round time to finish before replacing it.
   const join=message=>{
    if(this.dead||this.joined||this.peers.size)return
    if(!joinStarted)joinStarted=Date.now()
@@ -18,13 +34,13 @@ export class Room{
    if(Date.now()-joinStarted>=JOIN_TIMEOUT)return error(message)
    const old=pending;pending=null;old?.close()
    attempts++
-   if(attempts>1)status('Retrying connection ('+attempts+')…')
+   if(attempts>1)status('Retrying network path ('+attempts+')…')
    if(this.peer.disconnected&&!this.peer.destroyed){
     try{this.peer.reconnect()}catch{}
    }else if(!this.peer.destroyed){
     try{pending=this.peer.connect(target,{reliable:true});connect(pending)}catch{pending=null}
    }
-   this.attempt=setTimeout(()=>join(message),Math.max(250,Math.min(9000,JOIN_TIMEOUT-(Date.now()-joinStarted))))
+   this.attempt=setTimeout(()=>join(message),Math.max(250,Math.min(ATTEMPT_TIMEOUT,JOIN_TIMEOUT-(Date.now()-joinStarted))))
   }
   // Phones drop the signalling socket while the app is in the background.
   this.wake=()=>{if(!document.hidden&&!this.dead&&this.peer.disconnected&&!this.peer.destroyed)this.peer.reconnect()}
@@ -53,8 +69,11 @@ export class Room{
    }
    c.on('close',lost);c.on('error',lost)
    c.on('iceStateChanged',state=>{
-    if(!host&&state==='checking')status('Host found. Establishing a direct connection…')
-    if(state==='failed'&&!host&&c===pending)join('Direct connection failed. Try another network.')
+    if(!host&&state==='checking')status('Host found. Checking direct and relay routes…')
+    if(state==='failed'&&!host&&c===pending){
+     status('Network route failed. Trying another route…')
+     join('Could not establish a route to the host. Try the phone on Wi-Fi or disable VPN/data saver.')
+    }
    })
    if(c.open)active()
   }
