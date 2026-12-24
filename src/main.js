@@ -9,7 +9,7 @@ import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
-import {Room,code} from './net.js?v=7'
+import {Room,code} from './net.js?v=8'
 import {Playback,Poses,pack,unpack} from './playback.js?v=3'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
@@ -338,7 +338,7 @@ function receive(m,id,wire){
   }
  }else{
   if(m.type==='full')return fail('Room full or already racing.')
-  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[1,3,5,8].includes(m.laps)){
+  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&m.players.some(a=>a.id===room.id)&&[1,3,5,8].includes(m.laps)){
    useRoute(m.route)
    players=m.players.slice(0,6).map(a=>({...a,rim:rimID(a.rim),paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster()
   }
