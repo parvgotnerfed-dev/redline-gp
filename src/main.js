@@ -213,7 +213,7 @@ function solo(){
   start({cars,...gridClock(),laps:profile.laps})
  })
 }
-function friends(key=''){
+function friends(key='',autoJoin=false){
  if(key instanceof Event)immersive()
  panel('Multiplayer','Race with friends','<p>2–6 drivers · The host chooses the circuit and distance.</p>'+picker()+'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
@@ -235,6 +235,7 @@ function friends(key=''){
  })
  click('host',()=>join(true));click('join',()=>join(false))
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
+ if(autoJoin&&/^[A-Z0-9]{5}$/.test($('code').value))join(false)
 }
 function startSplit(){
  split=true;document.body.classList.add('split')
@@ -415,17 +416,17 @@ function signal(msg,duration=1050){
 // Reduce canvas resolution only after sustained slow frames. Keep the HUD
 // at native resolution, and require several fast windows before stepping up.
 let nextHUD=0,nextMap=0,sampleTime=0,sampleFrames=0,fastWindows=0,level=0
-const scales=[1,.85,.7,.58]
+const scales=[1,.85,.7,.58,.48]
 function adaptResolution(dt){
  if(document.hidden||dt<=0||dt>.5)return
  sampleTime+=dt;sampleFrames++
- if(sampleTime<.65)return
+ if(sampleTime<.5)return
  const fps=sampleFrames/sampleTime
  sampleTime=sampleFrames=0
  fastWindows=fps>56?fastWindows+1:0
  let next=level
- if(fps<51&&level<scales.length-1)next++
- else if(fastWindows>=12&&level>0)next--
+ if(fps<53&&level<scales.length-1)next++
+ else if(fastWindows>=20&&level>(room?(mobile?2:1):0))next--
  if(next!==level){
   fastWindows=0;level=next;view.resize(scales[level])
  }
@@ -445,6 +446,8 @@ function start(race){
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
  hud.hidden=false;$('edge').style.opacity=0;$('signal').textContent='';$('advice').hidden=true
  $('lights').hidden=false;$('lights').innerHTML='<i></i>'.repeat(5)
+ // Start online races at a lighter render scale to preserve simulation and network responsiveness.
+ if(room){level=Math.max(level,mobile?2:1);view.resize(scales[level])}
  view.start(r.cars,cockpitWheel(profile.skin),myID,split);last=performance.now();unlock(profile.audio)
  playback=room&&!room.host?new Playback(r,last):null
  poses=playback?null:new Poses(r)
@@ -567,7 +570,7 @@ function advance(dt,now){
   // Button edges go out on the next paint. Limit continuous thumb motion
   // to 60 Hz, with a heartbeat to keep held controls alive.
   const edge=!sent||sent.gas!==u.gas||sent.brake!==u.brake||(!sent.turn!==!u.turn)||sent.turn*u.turn<0
-  if(racing(local())&&(edge||now-stamp>=100||sent.turn!==u.turn&&now-stamp>=16)){
+  if(racing(local())&&(edge||now-stamp>=80||sent.turn!==u.turn&&now-stamp>=25)){
    room.send({type:'input',round:r.round,...u})
    stamp=now;sent=u
   }
@@ -581,11 +584,11 @@ function advance(dt,now){
    else tick(r,inputs)
    bank-=STEP
   }
-  if(room&&now-stamp>=1000/30){
+  if(room&&now-stamp>=1000/25){
    // Retain the full packet format for rooms with an older browser tab.
    const compact=players.every(a=>a.id===myID||a.frames)
    room.send(compact?pack(r):{type:'state',race:r})
-   stamp=now-(now-stamp)%(1000/30)
+   stamp=now-(now-stamp)%(1000/25)
   }
  }
  let p=local(),order=ranking(r),elapsed=Math.max(0,r.time)
@@ -637,7 +640,7 @@ function advance(dt,now){
  label('lap',Math.min(r.laps,focus.laps.length+1)+' / '+r.laps)
  if(split)return showRace(now)
  // Keep awards, controls and impacts tied to the local driver above.
- if(now>=nextHUD){nextHUD=now+33;updateHUD(focus,order,gear,rev,now)}
+ if(now>=nextHUD){nextHUD=now+(room?50:33);updateHUD(focus,order,gear,rev,now)}
  showRace(now,focus)
 }
 function updateHUD(p,order,gear,rev,now){
@@ -664,7 +667,7 @@ function updateHUD(p,order,gear,rev,now){
  if($('advice').hidden===!!advice)$('advice').hidden=!advice
  label('advice',advice);$('advice').style.color=color
  if(now>=nextMap){
-  nextMap=now+80
+  nextMap=now+(room?125:80)
   markup($('list'),order.map((a,i)=>'<div class="'+(p===a?'me':'')+'">'+(i+1)+'<i style="background:'+paints[a.paint][2]+'"></i>'+clean(a.name)+(a.done?' ✓':a.dnf?' DNF':'')+'</div>').join(''))
   drawMap($('map'),r.cars,p.id)
  }
@@ -746,7 +749,7 @@ function loop(now){
   adaptResolution(dt)
   advance(Math.min(.2,dt),now)
  }else if(mode==='home'||mode==='garage'){
-  if(!closeUp()&&now-lastFrame>32){
+  if(!closeUp()&&now-lastFrame>(room?120:32)){
    view.preview(preview,mode,now/1000,mode==='garage'&&shop==='rims'?rimPreview:profile.rim)
    lastFrame=now
   }
@@ -754,5 +757,9 @@ function loop(now){
 }
 save();home()
 const query=new URL(location.href)
-if(query.searchParams.has('room')){friends(query.searchParams.get('room'));query.searchParams.delete('room');history.replaceState(null,'',query)}
+if(query.searchParams.has('room')){
+ const invite=query.searchParams.get('room').trim().toUpperCase()
+ query.searchParams.delete('room');history.replaceState(null,'',query)
+ friends(invite,true)
+}
 requestAnimationFrame(loop)
