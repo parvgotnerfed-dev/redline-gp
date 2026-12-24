@@ -54,7 +54,7 @@ function predict(p,prev,input,dt,time,laps){
 // Use host simulation timestamps, never arrival spacing, to interpolate.
 // The fastest recent delivery anchors the clock. Slew gently as latency
 // changes, coast for at most 100 ms on a gap, then wait for fresh data.
-const DELAY=.06,MAX_LEAD=.10
+const DELAY=.08,MAX_LEAD=.10
 export class Playback{
  constructor(grid,now){
   this.grid=grid
@@ -69,7 +69,7 @@ export class Playback{
   const offset=frame.time-now/1000
   const variation=Math.min(.14,Math.abs(offset-this.lastOffset));this.lastOffset=offset
   this.jitter+=.12*(variation-this.jitter)
-  const desired=clamp(DELAY+2.5*this.jitter,DELAY,.11)
+  const desired=clamp(DELAY+3*this.jitter,DELAY,.20)
   this.delay+=(desired-this.delay)*(desired>this.delay?.22:.025)
   // A suspended host can lose simulation time. Re-anchor instead of
   // spending several seconds stuck at the extrapolation limit.

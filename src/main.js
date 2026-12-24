@@ -3,14 +3,14 @@ import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
 import {Soft} from './soft.js?v=12'
-import {View} from './world.js?v=15'
+import {View} from './world.js?v=14'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
-import {Room,code} from './net.js?v=13'
-import {Playback,Poses,pack,unpack} from './playback.js?v=5'
+import {Room,code} from './net.js?v=7'
+import {Playback,Poses,pack,unpack} from './playback.js?v=3'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -213,7 +213,7 @@ function solo(){
   start({cars,...gridClock(),laps:profile.laps})
  })
 }
-function friends(key='',autoJoin=false){
+function friends(key=''){
  if(key instanceof Event)immersive()
  panel('Multiplayer','Race with friends','<p>2–6 drivers · The host chooses the circuit and distance.</p>'+picker()+'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
@@ -224,7 +224,7 @@ function friends(key='',autoJoin=false){
   immersive();profile.name=clean($('name').value);save();home()
   panel('Multiplayer','Connecting…','<p id="joining">Opening a connection to the grid.</p>',exit)
   players=[];hostReady=false
-  waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),65000)
+  waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),30000)
   try{room=new Room(k,host,receive,fail,msg=>{if($('joining'))$('joining').textContent=msg})}catch{fail('This browser could not start a peer connection.')}
  }
  click('split',()=>{
@@ -235,20 +235,18 @@ function friends(key='',autoJoin=false){
  })
  click('host',()=>join(true));click('join',()=>join(false))
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
- if(autoJoin&&/^[A-Z0-9]{5}$/.test($('code').value))join(false)
 }
 function startSplit(){
  split=true;document.body.classList.add('split')
  start({cars:[{...driver('you',profile.name,profile.paint,0),rim:profile.rim},driver('second','Player 2',profile.paint===1?0:1,1)],...gridClock(),laps:profile.laps})
 }
 function fail(message){
- const failedCode=room&&!room.host?room.key:undefined
  if(mode==='results'){
   room?.close();room=null
   $('again').disabled=true;label('again','Room closed')
   notify(message);return
  }
- exit();panel('Multiplayer','Connection lost','<p>'+message+'</p><p class="muted">Make sure the host is still in the lobby. If this network blocks direct connections, you can also race on one keyboard.</p><div class="actions">'+btn('retry','Multiplayer')+'</div>');click('retry',()=>friends(failedCode??''))
+ exit();panel('Multiplayer','Connection lost','<p>'+message+'</p><p class="muted">Make sure the host is still in the lobby. If this network blocks direct connections, you can also race on one keyboard.</p><div class="actions">'+btn('retry','Multiplayer')+'</div>');click('retry',friends)
 }
 function exit(){
  split=false;document.body.classList.remove('split');level=0;view.resize(1)
@@ -340,7 +338,7 @@ function receive(m,id,wire){
   }
  }else{
   if(m.type==='full')return fail('Room full or already racing.')
-  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&m.players.some(a=>a.id===room.id)&&[1,3,5,8].includes(m.laps)){
+  if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[1,3,5,8].includes(m.laps)){
    useRoute(m.route)
    players=m.players.slice(0,6).map(a=>({...a,rim:rimID(a.rim),paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster()
   }
@@ -417,17 +415,17 @@ function signal(msg,duration=1050){
 // Reduce canvas resolution only after sustained slow frames. Keep the HUD
 // at native resolution, and require several fast windows before stepping up.
 let nextHUD=0,nextMap=0,sampleTime=0,sampleFrames=0,fastWindows=0,level=0
-const scales=[1,.85,.7,.58,.48]
+const scales=[1,.85,.7,.58]
 function adaptResolution(dt){
  if(document.hidden||dt<=0||dt>.5)return
  sampleTime+=dt;sampleFrames++
- if(sampleTime<.5)return
+ if(sampleTime<.65)return
  const fps=sampleFrames/sampleTime
  sampleTime=sampleFrames=0
  fastWindows=fps>56?fastWindows+1:0
  let next=level
- if(fps<53&&level<scales.length-1)next++
- else if(fastWindows>=20&&level>(room?(mobile?2:1):0))next--
+ if(fps<51&&level<scales.length-1)next++
+ else if(fastWindows>=12&&level>0)next--
  if(next!==level){
   fastWindows=0;level=next;view.resize(scales[level])
  }
@@ -447,8 +445,6 @@ function start(race){
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
  hud.hidden=false;$('edge').style.opacity=0;$('signal').textContent='';$('advice').hidden=true
  $('lights').hidden=false;$('lights').innerHTML='<i></i>'.repeat(5)
- // Start online races at a lighter render scale to preserve simulation and network responsiveness.
- if(room){level=Math.max(level,mobile?2:1);view.resize(scales[level])}
  view.start(r.cars,cockpitWheel(profile.skin),myID,split);last=performance.now();unlock(profile.audio)
  playback=room&&!room.host?new Playback(r,last):null
  poses=playback?null:new Poses(r)
@@ -568,10 +564,10 @@ function advance(dt,now){
  inputs[myID]=u
  if(guest){
   if(now-onlineAt>20000)return fail('Lost the host connection.')
-  // Button edges go out immediately. Refresh held controls at 30 Hz,
-  // with faster intermediate updates when steering changes.
+  // Button edges go out on the next paint. Limit continuous thumb motion
+  // to 60 Hz, with a heartbeat to keep held controls alive.
   const edge=!sent||sent.gas!==u.gas||sent.brake!==u.brake||(!sent.turn!==!u.turn)||sent.turn*u.turn<0
-  if(racing(local())&&(edge||now-stamp>=1000/30||sent.turn!==u.turn&&now-stamp>=25)){
+  if(racing(local())&&(edge||now-stamp>=100||sent.turn!==u.turn&&now-stamp>=16)){
    room.send({type:'input',round:r.round,...u})
    stamp=now;sent=u
   }
@@ -641,7 +637,7 @@ function advance(dt,now){
  label('lap',Math.min(r.laps,focus.laps.length+1)+' / '+r.laps)
  if(split)return showRace(now)
  // Keep awards, controls and impacts tied to the local driver above.
- if(now>=nextHUD){nextHUD=now+(room?50:33);updateHUD(focus,order,gear,rev,now)}
+ if(now>=nextHUD){nextHUD=now+33;updateHUD(focus,order,gear,rev,now)}
  showRace(now,focus)
 }
 function updateHUD(p,order,gear,rev,now){
@@ -668,7 +664,7 @@ function updateHUD(p,order,gear,rev,now){
  if($('advice').hidden===!!advice)$('advice').hidden=!advice
  label('advice',advice);$('advice').style.color=color
  if(now>=nextMap){
-  nextMap=now+(room?125:80)
+  nextMap=now+80
   markup($('list'),order.map((a,i)=>'<div class="'+(p===a?'me':'')+'">'+(i+1)+'<i style="background:'+paints[a.paint][2]+'"></i>'+clean(a.name)+(a.done?' ✓':a.dnf?' DNF':'')+'</div>').join(''))
   drawMap($('map'),r.cars,p.id)
  }
@@ -743,30 +739,20 @@ addEventListener('blur',clearKeys)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='race'&&!room&&overlay.hidden)settings();clearKeys()})
 addEventListener('resize',()=>{layout();clearKeys();view.resize();lastFrame=0;if(paused&&r)showRace(performance.now())})
 addEventListener('contextmenu',e=>{if(mode==='race')e.preventDefault()})
-function loop(now,background){
- if(background!==true)requestAnimationFrame(loop)
+function loop(now){
+ requestAnimationFrame(loop)
  let dt=Math.max(0,(now-last)/1000);last=now
  if(mode==='race'&&!paused){
   adaptResolution(dt)
   advance(Math.min(.2,dt),now)
  }else if(mode==='home'||mode==='garage'){
-  if(!closeUp()&&now-lastFrame>(room?120:32)){
+  if(!closeUp()&&now-lastFrame>32){
    view.preview(preview,mode,now/1000,mode==='garage'&&shop==='rims'?rimPreview:profile.rim)
    lastFrame=now
   }
  }
 }
 save();home()
-// Animation frames stop in a hidden tab. A worker timer keeps the host's race
-// running for everyone else. Phones may still suspend the whole app.
-try{
- const ticker=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'})))
- ticker.onmessage=()=>{if(document.hidden&&room?.host&&mode==='race'&&!paused)loop(performance.now(),true)}
-}catch{}
 const query=new URL(location.href)
-if(query.searchParams.has('room')){
- const invite=query.searchParams.get('room').trim().toUpperCase()
- query.searchParams.delete('room');history.replaceState(null,'',query)
- friends(invite,true)
-}
+if(query.searchParams.has('room')){friends(query.searchParams.get('room'));query.searchParams.delete('room');history.replaceState(null,'',query)}
 requestAnimationFrame(loop)

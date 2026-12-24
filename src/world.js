@@ -77,7 +77,7 @@ function fitWheel(group,image){
 }
 export class View{
  constructor(el){
-  this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:!matchMedia('(pointer:coarse)').matches||devicePixelRatio<1.5,powerPreference:'high-performance'})
+  this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:true,powerPreference:'high-performance'})
   this.cam=new T.PerspectiveCamera(39,1,.045,1500)
   this.scene=new T.Scene();lights(this.scene)
   this.menu=new T.Group();this.scene.add(this.menu)
@@ -88,7 +88,7 @@ export class View{
   this.scale=scale
   let a=screenW/screenH
   this.gl.setScissorTest(false);this.cam.aspect=a
-  const ratio=Math.min(this.dpr,Math.sqrt((matchMedia('(pointer:coarse)').matches?1500000:2350000)/(screenW*screenH)))
+  const ratio=Math.min(this.dpr,Math.sqrt(2350000/(screenW*screenH)))
   this.gl.setDrawingBufferSize(screenW,screenH,ratio*scale)
   this.cam.updateProjectionMatrix()
  }
@@ -138,8 +138,6 @@ export class View{
    return {root,near,far,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
   })
   this.cam.clearViewOffset()
-  // Build shaders before the lights go out, not mid-race.
-  this.gl.compile(this.world,this.cam)
  }
  render(r,id,pilot,t,shake,side=null,surge=0){
   let half=side!==null
