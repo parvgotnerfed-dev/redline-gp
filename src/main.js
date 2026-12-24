@@ -3,14 +3,14 @@ import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive} from './display.js?v=7'
 import {Throttle} from './throttle.js?v=7'
 import {Soft} from './soft.js?v=12'
-import {View} from './world.js?v=14'
+import {View} from './world.js?v=15'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
 import {Room,code} from './net.js?v=8'
-import {Playback,Poses,pack,unpack} from './playback.js?v=3'
+import {Playback,Poses,pack,unpack} from './playback.js?v=4'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -242,12 +242,13 @@ function startSplit(){
  start({cars:[{...driver('you',profile.name,profile.paint,0),rim:profile.rim},driver('second','Player 2',profile.paint===1?0:1,1)],...gridClock(),laps:profile.laps})
 }
 function fail(message){
+ const failedCode=room&&!room.host?room.key:undefined
  if(mode==='results'){
   room?.close();room=null
   $('again').disabled=true;label('again','Room closed')
   notify(message);return
  }
- exit();panel('Multiplayer','Connection lost','<p>'+message+'</p><p class="muted">Make sure the host is still in the lobby. If this network blocks direct connections, you can also race on one keyboard.</p><div class="actions">'+btn('retry','Multiplayer')+'</div>');click('retry',friends)
+ exit();panel('Multiplayer','Connection lost','<p>'+message+'</p><p class="muted">Make sure the host is still in the lobby. If this network blocks direct connections, you can also race on one keyboard.</p><div class="actions">'+btn('retry','Multiplayer')+'</div>');click('retry',()=>friends(failedCode??''))
 }
 function exit(){
  split=false;document.body.classList.remove('split');level=0;view.resize(1)
@@ -584,11 +585,11 @@ function advance(dt,now){
    else tick(r,inputs)
    bank-=STEP
   }
-  if(room&&now-stamp>=1000/25){
+  if(room&&now-stamp>=1000/30){
    // Retain the full packet format for rooms with an older browser tab.
    const compact=players.every(a=>a.id===myID||a.frames)
    room.send(compact?pack(r):{type:'state',race:r})
-   stamp=now-(now-stamp)%(1000/25)
+   stamp=now-(now-stamp)%(1000/30)
   }
  }
  let p=local(),order=ranking(r),elapsed=Math.max(0,r.time)

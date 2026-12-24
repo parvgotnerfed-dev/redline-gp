@@ -69,7 +69,7 @@ export class Playback{
   const offset=frame.time-now/1000
   const variation=Math.min(.14,Math.abs(offset-this.lastOffset));this.lastOffset=offset
   this.jitter+=.12*(variation-this.jitter)
-  const desired=clamp(DELAY+3*this.jitter,DELAY,.20)
+  const desired=clamp(DELAY+3*this.jitter,DELAY,.13)
   this.delay+=(desired-this.delay)*(desired>this.delay?.22:.025)
   // A suspended host can lose simulation time. Re-anchor instead of
   // spending several seconds stuck at the extrapolation limit.
