@@ -5,6 +5,7 @@ export class Room{
  constructor(key,host,receive,fail,status){
   this.key=key;this.host=host;this.peers=new Map();this.fast=new Map();this.serial=0;this.lastInput=new Map()
   const target=PREFIX+key
+  this.pending=null
   this.peer=new Peer(host?target:'rgp-player-'+code()+code(),{debug:1,secure:true})
   const error=message=>{if(!this.dead)fail(message)}
   const connect=c=>{
@@ -21,6 +22,7 @@ export class Room{
     if(this.peers.get(c.peer)===c)return
     if(this.dead){c.close();return}
     this.peers.set(c.peer,c)
+    if(!host){clearInterval(this.lookupTimer);this.lookupTimer=null;this.pending=null}
     // Keep critical lobby/results messages reliable; use an unordered,
     // zero-retransmit channel for replaceable input and position packets.
     try{
@@ -57,7 +59,10 @@ export class Room{
    }
    c.on('close',lost);c.on('error',lost)
    c.on('iceStateChanged',state=>{
-    if(!host&&state==='checking')status('Host found. Establishing a direct connection…')
+    if(!host&&state==='checking'){
+     clearInterval(this.lookupTimer);this.lookupTimer=null
+     status('Host found. Establishing a direct connection…')
+    }
     if(state==='failed'&&!host)error('Direct connection failed. Try another network.')
    })
   }
@@ -66,13 +71,25 @@ export class Room{
    this.id=id
    if(!host){
     status('Looking for room '+key+'…')
-    connect(this.peer.connect(target,{reliable:true}))
-    // Repeat the join until acknowledged, including after a busy host tab resumes.
+    const attempt=()=>{
+     if(this.dead||this.peers.size)return
+     if(this.pending&&!this.pending.open)this.pending.close()
+     status('Looking for room '+key+'…')
+     this.pending=this.peer.connect(target,{reliable:true})
+     connect(this.pending)
+    }
+    attempt()
+    // PeerJS can report peer-unavailable during a signalling race while the
+    // host is still registering its room ID. Retry discovery until the lobby
+    // timeout in main.js, rather than treating the first miss as final.
+    this.lookupTimer=setInterval(attempt,1800)
+    // Once the data channel opens, repeat the hello until the lobby responds.
     this.retry=setInterval(()=>{if(this.peers.size&&!this.joined)receive({type:'connect'},target)},1300)
    }else receive({type:'open'},id)
   })
   this.peer.on('connection',c=>{if(host&&this.peers.size<8)connect(c);else c.close()})
   this.peer.on('error',e=>{
+   if(e.type==='peer-unavailable'&&!host){status('Room not visible yet. Retrying…');return}
    if(e.type==='peer-unavailable')error('Room not found. Check the code with your host.')
    else if(e.type==='unavailable-id')error('Room code in use. Create another room.')
    else if(!this.peers.size)error('Connection unavailable. Try another network.')
@@ -100,5 +117,5 @@ export class Room{
    c.send(data)
   }
  }
- close(){this.dead=true;clearInterval(this.retry);for(const id of this.fast.keys())this.dropFast(id);this.peer.destroy();this.peers.clear()}
+ close(){this.dead=true;clearInterval(this.retry);clearInterval(this.lookupTimer);this.pending=null;for(const id of this.fast.keys())this.dropFast(id);this.peer.destroy();this.peers.clear()}
 }
