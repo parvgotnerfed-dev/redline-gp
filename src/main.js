@@ -1,18 +1,19 @@
 import {rims,rimID,wheelFace} from './rims.js?v=9'
 import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
-import {mobile,layout,rotated,immersive} from './display.js?v=7'
+import {mobile,layout,rotated,immersive,fullscreen,lockLandscape} from './display.js?v=8'
 import {Throttle} from './throttle.js?v=7'
-import {Soft} from './soft.js?v=12'
-import {View} from './world.js?v=14'
+import {Soft} from './soft.js?v=13'
+import {View} from './world.js?v=15'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
-import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
+import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=12'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
-import {Effects} from './effects.js?v=12'
+import {Effects} from './effects.js?v=13'
 import {Room,code} from './net.js?v=11'
-import {Playback,Poses,pack,unpack} from './playback.js?v=4'
+import {Playback,Poses,pack,unpack} from './playback.js?v=5'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
+ expand:'M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5',
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
  arrows:'M8 6l-6 6 6 6M16 6l6 6-6 6',
  sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 4q8 8 0 16',
@@ -218,10 +219,11 @@ function friends(key=''){
  panel('Multiplayer','Race with friends','<p>2–6 drivers · The host chooses the circuit and distance.</p>'+picker()+'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
  bindRoute();bindPairs()
- function join(host){
+ function join(host,auto=false){
   let k=host?code():$('code').value.trim().toUpperCase()
   if(!/^[A-Z0-9]{5}$/.test(k))return notify('Enter a five-character room code.')
-  immersive();profile.name=clean($('name').value);save();home()
+  if(!auto)immersive()
+  profile.name=clean($('name').value);save();home()
   panel('Multiplayer','Connecting…','<p id="joining">Opening a connection to the grid.</p>',exit)
   players=[];hostReady=false
   waitingTimer=setTimeout(()=>fail('Room timed out. Check your connection.'),30000)
@@ -234,7 +236,7 @@ function friends(key=''){
   click('cancel',friends);click('local',startSplit)
  })
  click('host',()=>join(true));click('join',()=>join(false))
- if(typeof key==='string'&&/^[A-Z0-9]{5}$/i.test(key))return join(false)
+ if(typeof key==='string'&&/^[A-Z0-9]{5}$/i.test(key))return join(false,true)
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
 }
 function startSplit(){
@@ -264,7 +266,8 @@ function roster(){
   let link=new URL(location.href);link.searchParams.set('room',room.key)
   try{await navigator.clipboard.writeText(link.href);notify('Invite link copied')}catch{notify('Share code '+room.key)}
  })
- if(is)click('launch',launch)
+ if(mobile)addFullscreenButton($('leave').parentElement)
+ if(is)click('launch',()=>{immersive();launch()})
 }
 function launch(){
  if(!room?.host||players.length<2)return
@@ -298,6 +301,7 @@ function rematch(){
  if(split)return startSplit()
  if(!room){exit();solo();return}
  const vote=!ready.has(myID)
+ if(vote)immersive()
  if(room.host){
   if(vote)ready.add(myID);else ready.delete(myID)
   syncVotes()
@@ -439,10 +443,10 @@ function gridClock(){
 }
 function start(race){
  useRoute(race.route)
- if(!room||room.host)immersive()
+ if(!room)immersive()
  ready.clear();watchID=null;setSpectator(null);clearTimeout(signalTimer)
  syncSteering();nextHUD=nextMap=sampleTime=sampleFrames=fastWindows=0
- r=race;inputs={};sent=null;exploded.clear();effects.begin(r);mode='race';close();lastHit=0;lapCount=0;credited=false
+ r=race;inputs={};sent=null;exploded.clear();effects.begin(r,scales[level]);mode='race';close();lastHit=0;lapCount=0;credited=false
  bank=0;light=-1;stamp=0;finishTimer=0;onlineAt=performance.now()
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
  hud.hidden=false;$('edge').style.opacity=0;$('signal').textContent='';$('advice').hidden=true
@@ -694,10 +698,13 @@ function results(){
   },{once:true})
  })
  if(win){
-  for(let i=0;i<115&&!reduceMotion.matches;i++){
+  for(let i=0;i<(mobile?48:115)&&!reduceMotion.matches;i++){
    let el=document.createElement('i');el.className='confetti';el.style.cssText='background:'+['#ff4153','#ffe078','#3ee2f8','#fff'][i%4]+';left:'+Math.random()*100+'%;animation-delay:'+Math.random()+'s'
-   overlay.append(el);setTimeout(()=>el.remove(),4200)
+   overlay.append(el)
   }
+  // One cleanup per podium, scoped to this result even after a quick rematch.
+  const pieces=overlay.querySelectorAll('.confetti')
+  if(pieces.length)setTimeout(()=>pieces.forEach(el=>el.remove()),4200)
   victory();buzz([80,70,80])
  }else{[390,328,261].forEach((x,i)=>tone(x,.51,i*.18,.26,'triangle'));buzz(130)}
 }
@@ -739,7 +746,52 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',clearKeys)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='race'&&!room&&overlay.hidden)settings();clearKeys()})
-addEventListener('resize',()=>{layout();clearKeys();view.resize();lastFrame=0;if(paused&&r)showRace(performance.now())})
+// Fullscreen, rotation and browser chrome can all signal the same size change.
+// Avoid reallocating the drawing buffer or cancelling a held pedal on duplicates.
+let pendingLayout=false
+function queueLayout(){
+ if(pendingLayout)return
+ pendingLayout=true
+ requestAnimationFrame(()=>{
+  pendingLayout=false
+  if(!layout())return
+  clearKeys();view.resize();lastFrame=0
+  if(paused&&r)showRace(performance.now())
+ })
+}
+function addFullscreenButton(parent){
+ const b=document.createElement('button')
+ b.className='icon expand'
+ b.title='Enter fullscreen'
+ b.setAttribute('aria-label',b.title)
+ b.innerHTML=icon('expand')
+ b.hidden=fullscreen()
+ b.onclick=async()=>{
+  await immersive()
+  // Give prefixed implementations time to deliver their change event.
+  setTimeout(()=>{
+   if(!fullscreen())notify('Fullscreen unavailable. Try Add to Home Screen and open the game from its icon.')
+  },600)
+ }
+ parent.prepend(b)
+}
+function syncFullscreen(){
+ const active=fullscreen()
+ document.querySelectorAll('.expand').forEach(b=>b.hidden=active)
+ if(active)lockLandscape()
+ queueLayout()
+}
+addEventListener('resize',queueLayout)
+if(mobile){
+ addFullscreenButton(document.querySelector('.tools'))
+ addFullscreenButton($('raceTools'))
+ window.visualViewport?.addEventListener('resize',queueLayout)
+ addEventListener('orientationchange',queueLayout)
+ addEventListener('pageshow',syncFullscreen)
+ document.addEventListener('fullscreenchange',syncFullscreen)
+ document.addEventListener('webkitfullscreenchange',syncFullscreen)
+ syncFullscreen()
+}
 addEventListener('contextmenu',e=>{if(mode==='race')e.preventDefault()})
 function loop(now){
  requestAnimationFrame(loop)

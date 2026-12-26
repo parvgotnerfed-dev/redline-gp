@@ -1,9 +1,9 @@
-import {width as screenW,height as screenH} from './display.js?v=7'
+import {width as screenW,height as screenH} from './display.js?v=8'
 // When WebGL2 is unavailable, rasterise the same car meshes into reusable CPU buffers.
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
 import {car,paints,vec} from './car.js?v=9'
-import {circuit,blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=11'
+import {circuit,blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=12'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
 export function paintCar(id,angle,rear=false,scale=1,rim=0){

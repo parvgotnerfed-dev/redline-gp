@@ -1,6 +1,6 @@
-import {width as screenW,height as screenH} from './display.js?v=7'
+import {width as screenW,height as screenH} from './display.js?v=8'
 import * as T from './vendor.js'
-import {circuit,blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=11'
+import {circuit,blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=12'
 import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=9'
 
 const pi=Math.PI,TAU=pi*2
@@ -16,8 +16,12 @@ function place(o,s,x,h=0,angle=0){
  o.rotation.set(Math.atan(p.grade),Math.atan2(-p.dx,-p.dz)-angle,0,'YXZ')
  return p
 }
+// Every car uses the same unit shadow. Scale the instance so new grids
+// and garage previews never allocate another GPU buffer for it.
+const groundShadow=new T.PlaneGeometry(1,1)
 function drop(g,w,d,y=.014){
- let o=mesh(g,new T.PlaneGeometry(w,d),shadow,0,y,0);o.rotation.x=-pi/2
+ const o=mesh(g,groundShadow,shadow,0,y,0)
+ o.scale.set(w,d,1);o.rotation.x=-pi/2
 }
 // Beyond the close racing pack a car is only a few dozen pixels wide.
 // Batch its silhouette and livery into one mesh per paint, shared across races.
@@ -112,7 +116,8 @@ export class View{
   this.gl.render(this.scene,c)
  }
  start(cars,image,driverID,split){
-  if(this.cars)this.cars.forEach(({root})=>root.removeFromParent())
+  const previous=this.cars||[]
+  previous.forEach(({root})=>root.removeFromParent())
   if(this.course!==circuit){
    // Cars and the shared environment stay alive across circuit changes.
    const resources=new Set()
@@ -126,16 +131,23 @@ export class View{
    this.world=createWorld()
    this.course=circuit
   }
-  this.cars=cars.map(p=>{
+  this.cars=cars.map((p,i)=>{
+   // Reuse clean cars on a rematch. Scorch changes materials and hides
+   // meshes, so a burnt car needs a clean instance from the livery cache.
+   const detail=split||p.id===driverID,old=previous[i]
+   if(old&&!old.root.userData.burnt&&old.detail===detail&&old.paint===p.paint&&old.rim===p.rim&&old.image===image){
+    this.world.add(old.root)
+    return old
+   }
    // Rivals retain their liveries and wheel designs, with fewer tyre
    // and body segments. Keep full detail for both split-screen drivers.
-   const root=new T.Group(),near=car(p.paint,split||p.id===driverID,p.rim),far=distantCar(p.paint)
+   const root=new T.Group(),near=car(p.paint,detail,p.rim),far=distantCar(p.paint)
    near.traverse(o=>{
     if(o.isMesh){o.updateMatrix();o.matrixAutoUpdate=false}
    })
    if(image)fitWheel(near.getObjectByName("steering"),image)
    root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
-   return {root,near,far,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
+   return {root,near,far,detail,paint:p.paint,rim:p.rim,image,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
   })
   this.cam.clearViewOffset()
  }

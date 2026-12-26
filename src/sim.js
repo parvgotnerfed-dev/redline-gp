@@ -202,7 +202,10 @@ export function move(p,input,dt,time,laps){
  let {turn,gas,brake}=input
  p.steer+=(turn-p.steer)*(1-Math.exp(-dt*11))
  let v=p.v,load=k*v*v,max=grip(v)
- let correction=clamp(load*.52,-max*.55,max*.55)
+ // Ask human drivers to steer through sweepers. Keep the original
+ // support near the grip limit and the AI's calibrated feed-forward.
+ const assist=p.bot ? .52 : .40+.12*clamp((Math.abs(load)/max-.5)*2,0,1)
+ let correction=clamp(load*assist,-max*.55,max*.55)
  let force=clamp(p.steer*max+correction,-max,max)
  let sliding=Math.max(0,Math.abs(load)-max)
  p.vx+=dt*(force-load-p.vx*(2.85+Math.max(0,1-v/20)*6))

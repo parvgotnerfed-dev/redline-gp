@@ -33,6 +33,24 @@ test('all paints have identical performance',()=>{
  for(let i=0;i<4000;i++)for(let p of cars)move(p,{gas:true,turn:Math.sin(i*.002)},STEP,i*STEP,3)
  assert.equal(new Set(cars.map(p=>p.s)).size,1)
 })
+test('gentle bends need more steering without changing the AI racing line',()=>{
+ const speed=78
+ for(const sign of [-1,1]){
+  let s=0
+  while(s<L){
+   const load=sign*point(s).curve*speed**2
+   if(load>5&&load<15)break
+   s++
+  }
+  assert.ok(s<L)
+  const load=point(s).curve*speed**2
+  for(const [bot,unassisted] of [[0,.60],[1,.48]]){
+   const p={...driver('car','Car',0,0,bot),s,x:0,v:speed}
+   move(p,{turn:0},STEP,0,1)
+   assert.ok(Math.abs(p.vx+load*unassisted*STEP)<1e-8)
+  }
+ }
+})
 test('unsteered throttle loses a Grand Prix',()=>{
  let cars=[driver('user','A',0,0),driver(1,'Rival',1,1,.73)]
  let r={time:0,laps:3,cars}
