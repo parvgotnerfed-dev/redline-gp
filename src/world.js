@@ -5,8 +5,15 @@ import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=9
 
 const pi=Math.PI,TAU=pi*2
 const environment=studio()
-function lights(scene){
+function lights(scene,night=false){
  scene.environment=environment
+ if(night){
+  scene.environmentIntensity=.56
+  scene.add(new T.HemisphereLight(0xcbdcff,0x434a74,1.02))
+  const key=new T.DirectionalLight(0xf3f7ff,2.35),rim=new T.DirectionalLight(0x779bff,2.1)
+  key.position.set(-4,11,2);rim.position.set(5,3,-8);scene.add(key,rim)
+  return
+ }
  scene.add(new T.HemisphereLight(0xe6efff,0xa19aad,1.24))
  let key=new T.DirectionalLight(0xfff0dd,2.65);key.position.set(-7,11,-6);scene.add(key)
  let rim=new T.DirectionalLight(0xb2ceff,2.3);rim.position.set(4,4,3);scene.add(rim)
@@ -79,6 +86,25 @@ function fitWheel(group,image){
  group.clear()
  mesh(group,wheelFace,wheelMaterials.get(image),0,0,.034).rotation.x=-.34
 }
+// Shared halos keep the lighting cost independent of the number of light
+// sources. The light banks and their falloff are drawn into a single texture.
+function bloom(g,x,y,r,color){
+ const grad=g.createRadialGradient(x,y,0,x,y,r)
+ for(const [u,a] of [[0,'ff'],[.09,'a0'],[.25,'48'],[.55,'17'],[1,'00']])grad.addColorStop(u,color+a)
+ g.fillStyle=grad;g.fillRect(x-r,y-r,2*r,2*r)
+}
+const glowOptions={transparent:true,depthWrite:false,blending:T.AdditiveBlending}
+let rearLight
+function addRearLight(root){
+ if(!rearLight)rearLight=flat('white',{...glowOptions,map:tex(128,128,g=>{
+  bloom(g,64,64,64,'#ff1604')
+  g.fillStyle='#ff4734';g.fillRect(57,56,14,16)
+  g.fillStyle='#fff8db'
+  for(let x=59;x<71;x+=4)for(let y=58;y<72;y+=4)g.fillRect(x,y,2,2)
+ })})
+ const light=mesh(root,groundShadow,rearLight,0,.34,2.395)
+ light.scale.set(1.46,1.46,1)
+}
 export class View{
  constructor(el){
   this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:true,powerPreference:'high-performance'})
@@ -115,10 +141,10 @@ export class View{
   c.setViewOffset(screenW,screenH,screenW*(narrow||garage?0:-.153),screenH*(narrow?(garage?.056:.145):(garage?.032:-.012)),screenW,screenH)
   this.gl.render(this.scene,c)
  }
- start(cars,image,driverID,split){
+ start(cars,image,driverID,split,night=false){
   const previous=this.cars||[]
   previous.forEach(({root})=>root.removeFromParent())
-  if(this.course!==circuit){
+  if(this.course!==circuit||this.night!==night){
    // Cars and the shared environment stay alive across circuit changes.
    const resources=new Set()
    this.world?.traverse(o=>{
@@ -128,14 +154,15 @@ export class View{
     if(o.material?.map)resources.add(o.material.map)
    })
    resources.forEach(item=>item.dispose())
-   this.world=createWorld()
+   this.world=createWorld(night)
+   this.night=night
    this.course=circuit
   }
   this.cars=cars.map((p,i)=>{
    // Reuse clean cars on a rematch. Scorch changes materials and hides
    // meshes, so a burnt car needs a clean instance from the livery cache.
    const detail=split||p.id===driverID,old=previous[i]
-   if(old&&!old.root.userData.burnt&&old.detail===detail&&old.paint===p.paint&&old.rim===p.rim&&old.image===image){
+   if(old&&old.night===night&&!old.root.userData.burnt&&old.detail===detail&&old.paint===p.paint&&old.rim===p.rim&&old.image===image){
     this.world.add(old.root)
     return old
    }
@@ -146,8 +173,9 @@ export class View{
     if(o.isMesh){o.updateMatrix();o.matrixAutoUpdate=false}
    })
    if(image)fitWheel(near.getObjectByName("steering"),image)
+   if(night)addRearLight(root)
    root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
-   return {root,near,far,detail,paint:p.paint,rim:p.rim,image,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
+   return {root,near,far,night,detail,paint:p.paint,rim:p.rim,image,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
   })
   this.cam.clearViewOffset()
  }
@@ -199,11 +227,36 @@ export class View{
   }
  }
 }
-function createWorld(){
+function nightSky(g,w,h,random){
+ const sky=g.createLinearGradient(0,0,0,h)
+ for(const [v,c] of [[0,'#010414'],[.33,'#040b23'],[.414,'#101f50'],[.465,'#374586'],[.496,'#9972a1'],[.52,'#263155'],[1,'#080d21']])sky.addColorStop(v,c)
+ g.fillStyle=sky;g.fillRect(0,0,w,h)
+ for(let i=0;i<2400;i++){
+  const x=random()*w,y=random()*h*.46,r=.32+random()**5*1.35
+  g.fillStyle='rgba(205,227,255,'+(.25+random()*.71)+')'
+  g.fillRect(x,y,r,r)
+ }
+ // The sphere wraps twice as many radians horizontally as vertically.
+ g.save();g.translate(w*.704,h*.423);g.scale(1.54,1)
+ bloom(g,0,0,89,'#91bdff')
+ g.beginPath();g.arc(0,0,12,0,TAU);g.clip()
+ g.fillStyle='#f6fbff';g.fillRect(-13,-13,26,26)
+ for(let i=0;i<34;i++){
+  g.fillStyle='#708acb20';g.beginPath();g.arc(random()*24-12,random()*24-12,random()*3,0,TAU);g.fill()
+ }
+ g.restore()
+ for(let i=0;i<3;i++){
+  g.beginPath();g.moveTo(0,h)
+  for(let x=0;x<=w;x+=4)g.lineTo(x,493+i*10+10*Math.sin(x*TAU*9/w+i*6.6)+12*Math.cos(x*TAU*15/w+i)+6*Math.sin(x*TAU*24/w)+random()*4)
+  g.lineTo(w,h);g.fillStyle=['#303962','#1d294e','#0d1734'][i];g.fill()
+ }
+}
+function createWorld(night){
  let world=new T.Scene()
- lights(world);world.fog=new T.FogExp2(0xffe0c1,.00278)
+ lights(world,night);world.fog=night?new T.FogExp2(0x212f59,.0039):new T.FogExp2(0xffe0c1,.00278)
  let seed=9,random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  let skyMap=tex(3072,1024,(g,w,h)=>{
+  if(night)return nightSky(g,w,h,random)
   let f=g.createLinearGradient(0,0,0,h)
   for(let [n,c] of [[0,'#183783'],[.29,'#287bc8'],[.408,'#83c9f6'],[.464,'#ffe0b9'],[.5,'#ffa884'],[1,'#edb980']])f.addColorStop(n,c)
   g.fillStyle=f;g.fillRect(0,0,w,h)
@@ -224,14 +277,22 @@ function createWorld(){
  // circuits need a water plane beneath their embankments.
  if(circuit.relief<=2){
   const floor=Math.min(-16,...track.map(p=>p.y-6))
-  const water=mesh(world,new T.PlaneGeometry(6000,6000),flat('#397f94'),700,floor,0)
+  const water=mesh(world,new T.PlaneGeometry(6000,6000),flat(night?'#101f40':'#397f94'),700,floor,0)
   water.rotation.x=-pi/2
  }
  let asphalt=tex(1024,1024,(g,w,h)=>{
   let a=g.createImageData(w,h)
+  // Bake two banks of light per interval into the tarmac. Follow the
+  // track UVs so the pools stay fixed under the lamps through every turn.
+  const wash=new Float32Array(h)
+  if(night)for(let j=0;j<h;j++)wash[j]=Math.cos(Math.PI*j/h)**4
   for(let i=0;i<a.data.length;i+=4){
    let x=i/4%w/1024,c=74+random()*31-13*(Math.exp(-((x-.42)**2)*186)+Math.exp(-((x-.58)**2)*186))
-   a.data.set([c-7,c-5,c,255],i)
+   if(night){
+    const pool=wash[(i/4/w)|0],edge=Math.abs(x-.5)*2
+    const grey=(c-58)*.71+21+pool*(28+25*edge)
+    a.data[i]=grey*.82;a.data[i+1]=grey*.98+3;a.data[i+2]=grey*1.14+10;a.data[i+3]=255
+   }else a.data.set([c-7,c-5,c,255],i)
   }g.putImageData(a,0,0)
   for(let j=0;j<110;j++){g.fillStyle='#0f0b2414';g.fillRect(random()*1024,random()*1024,random()*7,random()*163)}
  })
@@ -250,10 +311,11 @@ function createWorld(){
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx)
   m.side=T.DoubleSide;mesh(world,geo,m)
  }
- tape(-11.5,11.5,0,0,flat('white',{map:repeat(asphalt)}),22)
+ tape(-11.5,11.5,0,0,flat('white',{map:repeat(asphalt)}),night?48:22)
  let wall=repeat(tex(1024,100,(g,w,h)=>{
   g.fillStyle='#172338';g.fillRect(0,0,w,h)
-  g.fillStyle='#fa2038';g.fillRect(0,0,520,h)
+  g.fillStyle=night?'#a81b36':'#fa2038';g.fillRect(0,0,520,h)
+  if(night){g.fillStyle='#a4e3ff';g.fillRect(0,0,w,5)}
   g.fillStyle='white';g.font='italic 900 66px Arial';g.textAlign='center';g.fillText('REDLINE',250,75);g.fillText('///  VELOCE',760,75)
  }))
  let fence=repeat(tex(128,128,(g,w,h)=>{
@@ -263,12 +325,12 @@ function createWorld(){
  }))
  for(let s of [-1,1]){
   tape(7.86*s,8.08*s,.022,.022,flat('white'));tape(8.08*s,9.05*s,.046,.064,flat('white',{map:curb}),5.8)
-  tape(9.05*s,11.3*s,.017,.017,flat('#1f9caa'))
+  tape(9.05*s,11.3*s,.017,.017,flat(night?'#12516c':'#1f9caa'))
   tape(11.25*s,11.25*s,0,1.05,flat('white',{map:wall}),19)
   tape(11.25*s,11.25*s,1.05,3.68,flat('white',{map:fence,transparent:true,depthWrite:false}),5)
-  tape(11.25*s,14*s,1.05,1.05,flat('#abb0b4'))
-  tape(11.3*s,47*s,-.1,-1.7,flat('#6c945b'))
-  tape(47*s,55*s,-1.7,-23,flat('#486263'))
+  tape(11.25*s,14*s,1.05,1.05,flat(night?'#45608f':'#abb0b4'))
+  tape(11.3*s,47*s,-.1,-1.7,flat(night?'#10273a':'#6c945b'))
+  tape(47*s,55*s,-1.7,-23,flat(night?'#121d33':'#486263'))
  }
  // Trackside props grouped into instanced batches by material and track section.
  let solid=new T.MeshLambertMaterial(),groups=new Map(),cube=new T.BoxGeometry(),obj=new T.Object3D()
@@ -294,14 +356,26 @@ function createWorld(){
   for(let a of [-1,1])inst(i,10.8*a,3.3,.48,6.6,.75,'#202839')
   inst(i,0,6.75,22.4,2.6,1.06,i%2?sign:gantry);inst(i,0,5.42,22.4,.15,1.25,'#ff3141')
  }
- let trees=new T.CylinderGeometry(.05,1,1,8),lamp=flat('#fff5db')
+ let trees=new T.CylinderGeometry(.05,1,1,8),lamp=flat(night?'#edfbff':'#fff5db')
+ const panel=night&&flat('white',{...glowOptions,map:tex(256,192,g=>{
+  bloom(g,128,96,96,'#8cc2ff')
+  g.save();g.translate(128,96);g.scale(1,.18);bloom(g,0,0,128,'#9fcfff');g.restore()
+  g.fillStyle='white'
+  for(let x=105;x<151;x+=8)for(let y=88;y<104;y+=6)g.fillRect(x,y,7,5)
+ })})
+ const halo=night&&new T.PlaneGeometry(1,1)
  for(let i=0;i<L;i+=12)for(let a of [-1,1]){
   let x=17+random()*22,h=4+random()*9
   if(i>264&&i<L-185&&(i<2340||i>2870)){
    inst(i,a*x,h*.37-1,h*.26,h,h*.26,random()>.5?'#10453f':'#27604d',trees)
    inst(i,a*x,h*.19-.5,.52,h*.5,.52,'#513735')
   }
-  if(i%72===0){
+  if(night&&i%48===0&&(i<2340||i>2870)){
+   inst(i,12*a,5.4,.2,10.8,.2,'#354363')
+   inst(i,10.7*a,10.7,2.8,.17,.2,'#53637a')
+   inst(i,9.45*a,10.5,2.7,.99,.2,'#323957')
+   inst(i-.24,9.45*a,10.5,14,10.5,1,panel,halo)
+  }else if(!night&&i%72===0){
    inst(i,12*a,5,.17,10,.17,'#384058')
    inst(i,11*a,10,2.35,.175,.19,'#384058')
    inst(i,10*a,9.94,.66,.24,1.9,lamp)
@@ -315,6 +389,17 @@ function createWorld(){
   inst(i,0,.032,22,.006,25,shade)
  }
  let tower=tex(128,256,(g,w,h)=>{
+  if(night){
+   g.fillStyle='#0c1329';g.fillRect(0,0,w,h)
+   for(let j=3;j<h;j+=10){
+    const color=random()<.55?'#ffd590':'#a9d8ff'
+    for(let i=2;i<w;i+=8){
+     g.fillStyle=random()<.35?color:'#213058';g.globalAlpha=.4+random()*.6;g.fillRect(i,j,5,5)
+    }
+   }
+   g.globalAlpha=1;g.fillStyle='#689bff';g.fillRect(0,0,w,2)
+   return
+  }
   g.fillStyle='#54637c';g.fillRect(0,0,w,h)
   for(let i=0;i<w;i+=16)for(let j=0;j<h;j+=13){g.fillStyle=random()<.15?'#ffdda3':'#31425b';g.fillRect(i,j,13,10)}
  })
@@ -324,7 +409,7 @@ function createWorld(){
   let side=i<550||i>4360?-1:1,h=15+random()*67
   inst(i,side*(65+random()*44),h*.5-17,21+random()*21,h,26,building)
  }
- const crowd=flat('white',{map:tex(512,128,(g,w,h)=>{
+ const crowd=flat(night?'#8284a9':'white',{map:tex(512,128,(g,w,h)=>{
   g.fillStyle='#243247';g.fillRect(0,0,w,h)
   for(let i=0;i<w;i+=6)for(let j=0;j<h;j+=9){g.fillStyle=['#fb2833','#e5c399','#edf1ff','#6472be','#123568','#313241'][Math.floor(random()*6)];g.fillRect(i,j,5,7)}
  })})
@@ -332,6 +417,7 @@ function createWorld(){
   let s=start+i*31
   inst(s,-20,4,9,10,31,crowd);inst(s,-21,11,15,.42,31,'#cbd7df',cube,-.142)
   inst(s,-25,5,.58,13,.58,'#585669');inst(s,-14,10,1,.26,30,'#ec1a30')
+  if(night){inst(s,-14,10.8,.4,.17,31,lamp);inst(s,14.9,7,.27,.18,31,lamp)}
   inst(s,21,3,12,8,31,building);inst(s,20,7.15,15,.48,31,'#eff5f8')
  }
  const markers=[150,100,50].map(n=>label(n+'','#fff','#141822',222))

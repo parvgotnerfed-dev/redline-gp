@@ -68,8 +68,8 @@ input{width:100%;padding:14px;background:#090f1f;border:1px solid var(--stroke);
 #code{text-transform:uppercase;letter-spacing:.19em;font:18px Wide;width:60%}
 #notice{position:absolute;left:50%;bottom:8%;max-width:92cqw;width:max-content;transform:translateX(-50%);background:#151c2d;border:1px solid var(--stroke);border-radius:13px;padding:13px 23px;z-index:20;pointer-events:none;opacity:0;transition:.2s}
 #notice.show{opacity:1}
-.circuit{background:linear-gradient(125deg,#151e35,#243e55);padding:14px 16px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;border:1px solid #ffffff17}
-.circuit canvas{width:100px;height:80px}.room{font:clamp(22px,5cqw,36px) Wide;letter-spacing:.14em;color:#6de7ff}
+
+.room{font:clamp(22px,5cqw,36px) Wide;letter-spacing:.14em;color:#6de7ff}
 a{color:#9bd7ff}
 .garage{position:absolute;inset:15% var(--g) 5%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center}
 .garage h1{font-size:clamp(40px,7cqh,85px);margin:0}.garage .label{color:white}
@@ -184,7 +184,7 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
 }
 
 /* Keep the race controls and start button together on landscape phones. */
-@container (max-height:600px) and (min-width:540px){
+@container (max-height:860px) and (min-width:540px){
  .setup{width:min(740px,100%);display:grid;grid-template-columns:1fr 1.35fr;gap:8px 24px;align-items:center}
  .setup .tag,.setup h1,.setup p{margin:0}
  .setup .tag{grid-column:1/-1}
@@ -193,13 +193,11 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  .setupOptions .label{margin:9px 0 4px}
  .setupOptions .label:first-child{margin-top:0}
  .setup .pair button{padding:8px 5px}
- .setup .circuit{padding:10px}.setup .circuit canvas{width:64px;height:56px}
- .setup .circuit h2{font-size:21px}.setup .muted{font-size:13px}
+ .setup .muted{font-size:13px}
  .setup .actions{grid-column:1/-1;margin-top:6px}
 }
-@container (max-width:539px) and (max-height:730px){
+@container (max-width:539px) and (max-height:860px){
  .setup .label{margin:12px 0 6px}
- .setup .circuit{padding:9px}.setup .circuit canvas{width:68px;height:58px}
  .setup .pair button{padding:10px 4px}
 }
 #hud :is(.rank,.lap,#list>div,#dial,#advice,#touch button){backdrop-filter:none}
@@ -235,7 +233,6 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  .setup .tag{margin-bottom:4px}
  .setup .pair button{padding:5px}
  .setup .actions button{min-height:42px;padding:7px}
- .setup .circuit{padding:6px}
  .setup .muted{font-size:12px}
  #hud.wheel #list>div:nth-child(n+2):not(.me){display:none}
  .pausePanel .muted{font-size:11px}
@@ -407,9 +404,82 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  #hud.watching #dial{left:auto;right:calc(max(3%,var(--safeR)) + 40px);transform:none;bottom:4%}
  .finish .actions button{font-size:clamp(14px,3.5cqw,19px);padding-inline:6px}
 }
-.route{min-width:0;flex:1}
-.route label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#91e8ff;font-weight:800}
-.route select{display:block;background:transparent;color:white;cursor:pointer;color-scheme:dark;font:italic 900 clamp(17px,3.2vw,24px)/1.3 Arial,sans-serif;border:0;padding:3px 0;margin-left:-3px;max-width:100%}
-.route option{background:#151e35;font-size:16px}
-.route #distance{font-size:13px;color:#d2dceb}
-.circuit canvas{max-width:32%;object-fit:contain}
+
+
+
+
+
+
+
+/* Keep lighting with the circuit, including in the two-column phone layout. */
+.venue{min-width:0}
+.venue .label{margin:13px 0 6px}
+
+
+[data-pair=night] button{gap:7px}
+[data-pair=night] svg{width:18px;height:18px}
+[data-pair=night] button:first-child svg{color:#ffd77c}
+[data-pair=night] button:last-child svg{color:#bccaff}
+[data-pair=night] button:last-child.on{background:#36467e;box-shadow:inset 0 -2px #94aeff}
+@container (max-height:860px) and (min-width:540px){
+ .setup .venue .label{position:absolute;clip-path:inset(50%)}
+ .setup [data-pair=night]{margin-top:6px}
+ .setup [data-pair=night] button{padding-block:5px}
+}
+.circuit,.trackCard{
+ --base:#0a1326;
+ display:flex;align-items:stretch;
+ border:1px solid #526881;border-color:color-mix(in srgb,var(--track) 44%,#23304b);border-radius:12px;
+ background-color:var(--base);
+ background-image:radial-gradient(ellipse at 82% 36%,color-mix(in srgb,var(--track) 20%,transparent),transparent 65%),
+ linear-gradient(#bcd5ff0a 1px,transparent 1px),linear-gradient(90deg,#bcd5ff0a 1px,transparent 1px);
+ background-size:auto,15px 15px,15px 15px;
+}
+.venue.night .circuit{--base:#06091e}
+#route,.trackCard{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:2px;min-width:0}
+#route{flex:1;padding:11px 0}
+#prevRoute,#nextRoute{min-width:34px;color:var(--track)}
+#prevRoute:hover,#nextRoute:hover{background:#ffffff0b}
+.route{display:grid;gap:4px}
+.route small,.route span{font:12px Body;color:#c6d2e3;white-space:nowrap}
+.route small{color:var(--track);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.route b{font:clamp(22px,3.1cqw,29px)/1.1 Race;white-space:nowrap}
+.trace{width:40%;height:auto;max-height:98px;color:var(--track);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--track) 45%,transparent))}
+.gallery{width:min(780px,100%)}
+.tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.trackCard{padding:18px;position:relative}
+.trackCard .trace{width:46%}
+.trackCard[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--track)}
+.trackCard[aria-pressed=true]:after{content:'✓';position:absolute;right:4px;top:4px;color:var(--track);font-size:14px}
+@media(prefers-reduced-motion:no-preference){
+ .lapTrace{animation:sector 5s linear infinite}
+ @keyframes sector{to{stroke-dashoffset:-100}}
+}
+@container (min-width:540px) and (max-height:860px){
+ .setup #route{padding:9px 0}
+ .setup .trace{max-height:62px}
+ .setup #prevRoute,.setup #nextRoute{min-width:30px}
+ .setup .route small{font-size:10px;letter-spacing:.025em}
+ .setup .route b{font-size:clamp(18px,3.1cqw,24px)}
+ .setup #distance{font-size:11px}
+ .gallery{padding:16px}
+ .gallery h1{font-size:30px;margin-bottom:10px}
+ .gallery .tag{display:none}
+ .gallery .close{top:10px;right:15px}
+ .trackCard{padding:10px 15px}
+ .trackCard .trace{max-height:min(23cqh,97px)}
+}
+@container (max-width:539px){
+ .tracks{grid-template-columns:1fr;gap:8px}
+ .gallery .tag{margin-bottom:5px}
+ .gallery h1{font-size:30px}
+ .trackCard{padding:10px 15px}
+ .trackCard .trace{max-height:75px}
+}
+@container (min-width:540px) and (max-height:355px){
+ .setup .muted{display:none}
+ .setup .venue{grid-row:3/5}
+ .setup .setupOptions .label{margin-top:5px}
+ .setup .setupOptions .label:first-child{margin-top:0}
+ .setup .actions{margin-top:2px}
+}

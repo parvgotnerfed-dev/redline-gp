@@ -4,6 +4,8 @@
 
 An original single-seater racing game for modern browsers with a WebGL 2 renderer and a simplified software fallback. The 5.842 km Porto Azzurro circuit has elevation changes, chicanes, a covered straight, and nine barrier sites per lap. Race 1, 3, 5 or 8 laps.
 
+Use the arrows to cycle through circuits or tap the track outline to compare all four layouts and lap lengths. Choose **Day** or **Night** below the circuit in race setup. Night races use floodlights, illuminated barriers and red rear lights on every circuit. The host chooses the lighting for the room, including rematches. Your own selection is saved for solo races and rooms you host.
+
 ## Driving
 
 Use W or Up to accelerate, S / Down / Space to brake, and A / D or Left / Right to steer. Tap to adjust your line. Gentle bends need a little more manual steering, with extra assistance as you approach the grip limit. Hold the wheel into longer corners. Slow before turning in and let the tyres recover grip. The yellow chevrons mark the open side of each obstruction. Hitting a barrier drops speed by 75%. Contact with the outside wall costs 65%. Rear-ending another car costs the trailing driver speed. Going wide adds drag.
@@ -12,7 +14,7 @@ Press C to switch between the chase camera and cockpit. Esc opens the race menu.
 
 Mobile defaults to the wheel. Tap the steering switch beside the camera during a race, or choose **Arrows** or **Steering wheel** before a Grand Prix or online race, in Settings, or in the race menu. The choice is saved on this device. Turn the rim with your left thumb or slide the hub sideways. A quarter turn gives full lock. Release to centre the wheel. Use your right thumb for gas or brake. Keyboard controls stay active, and local split-screen uses the keyboard.
 
-Returning to the throttle quickly after braking briefly lifts the V8 note and widens the camera view. Reduced motion disables the camera change. Acceleration and grip stay the same.
+At full speed the V8 mixes two independently crossfaded layers from the engine recording. Their tone varies with throttle and speed, with short reflections near walls and inside the tunnel. Returning to the throttle quickly after braking briefly lifts the V8 note and widens the camera view. Reduced motion disables the camera change. Acceleration and grip stay the same.
 
 If frame rate stays low, the game temporarily reduces the resolution of the track and cars. Instruments and touch controls stay sharp. The game restores resolution as performance recovers.
 

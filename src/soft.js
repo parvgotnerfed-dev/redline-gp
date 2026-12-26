@@ -84,7 +84,14 @@ function sprite(id,rim=0){
 function ellipse(g,x,y,rx,ry,color){
  g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,2*PI);g.fill()
 }
+function glow(color){
+ const c=canvas(96,96),g=c.getContext('2d'),f=g.createRadialGradient(48,48,0,48,48,48)
+ f.addColorStop(0,'#fff');f.addColorStop(.13,color+'ec');f.addColorStop(.4,color+'44');f.addColorStop(1,color+'00')
+ g.fillStyle=f;g.fillRect(0,0,96,96);return c
+}
 export class Soft{
+ halo=glow('#88bcff')
+ tail=glow('#ff0b00')
  constructor(el){this.el=el;this.ctx=el.getContext('2d');this.drag=0;this.resize()}
  resize(scale=this.scale??1){this.scale=scale;let f=scale*Math.min(1.5,devicePixelRatio,Math.sqrt(1750000/(screenW*screenH)));this.el.width=screenW*f;this.el.height=screenH*f;this.key=null}
  preview(id,mode,t,rim){
@@ -105,7 +112,7 @@ export class Soft{
   ellipse(g,0,0,w*.5,w*.5,grad);g.restore()
   g.drawImage(img,x-w/2,y-h/2,w,h)
  }
- start(cars,image){this.rim=image;this.key=null;for(let p of cars)sprite(p.paint,p.rim)}
+ start(cars,image,driverID,split,night=false){this.night=night;this.rim=image;this.key=null;for(let p of cars)sprite(p.paint,p.rim)}
  render(r,id,pilot,t,shake,side=null,surge=0){
   if(side!==null){
    const w=this.el.width/2,h=this.el.height
@@ -128,17 +135,28 @@ export class Soft{
    g.closePath();g.fill()
   }
   const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
+  const night=this.night
   const gradient=g.createLinearGradient(0,0,0,horizon*1.17)
+  if(night){
+   gradient.addColorStop(0,'#030922');gradient.addColorStop(.60,'#1b3266');gradient.addColorStop(.87,'#806597');gradient.addColorStop(1,'#161e40')
+   rect(0,0,W,H,gradient)
+   const wrap=x=>(x%W+W)%W
+   for(let i=1;i<=90;i++)rect(wrap(W*(Math.sin(i*91.71)*31.81-yaw/(2*PI))),horizon*(i*.618%1)*.72,1.2,1.2,'#dceaffbf')
+   const moon=wrap(W*(.68-yaw/(2*PI))),alt=horizon-H*.207
+   g.drawImage(this.halo,moon-H*.17,alt-H*.17,H*.34,H*.34)
+   ellipse(g,moon,alt,H*.033,H*.033,'#eff9ff')
+  }else{
   gradient.addColorStop(0,'#226db9');gradient.addColorStop(.55,'#83d5ff');gradient.addColorStop(.86,'#ffe6b8');gradient.addColorStop(1,'#ff9978')
   rect(0,0,W,H,gradient);ellipse(g,W*.71,horizon-H*.086,H*.054,H*.054,'#fffbd5')
+  }
   for(let i=0;i<2;i++){
    let x0=W*(yaw/6.28)-W*.5
    for(let j=-38;j<=38;j++){
     let x=j*W/34-x0%W,h=H*(.05+.05*Math.sin(j*1.6+i)**2+.04*Math.sin(j*.52))
-    poly(i?'#6e7990':'#918aa0',x-W*.135,horizon,x,horizon-h+i*.04*H,x+W*.126,horizon)
+    poly(night?(i?'#101936':'#263565'):i?'#6e7990':'#918aa0',x-W*.135,horizon,x,horizon-h+i*.04*H,x+W*.126,horizon)
    }
   }
-  rect(0,horizon-3,W,H,circuit.relief>2?'#71687a':'#397890')
+  rect(0,horizon-3,W,H,night?'#101934':circuit.relief>2?'#71687a':'#397890')
   this.anchors=[]
   const rivals=r.cars.filter(a=>a!==p&&(!a.dnf||blastAge(a,r.time)<2.45)&&!a.done).map(a=>({a,d:diff(a.s,p.s)+distance})).filter(a=>a.d>1.7&&a.d<330)
   const vehicle=(a,x,y,w)=>{
@@ -148,6 +166,7 @@ export class Soft{
    if(burnt&&blastAge(a,r.time)>=2.45)return
    ellipse(g,x,y-w*.032,w*.29,w*.059,'#0b0b18b0')
    g.drawImage(burnt?scorchedSprite():sprite(a.paint,a.rim),x-w*.5,y-w*.68,w,w*.756)
+   if(night&&!burnt)g.drawImage(this.tail,x-w*.12,y-w*.225,w*.24,w*.24)
   }
   for(let i=88;i>=-1;i--){
    let start=p.s-distance+1.25,offset=4-((start%4+4)%4),d=i*4+1.25+offset,s=start+i*4+offset,b=s+4
@@ -159,8 +178,8 @@ export class Soft{
     let l=project(s,from),m=project(s,to),n=project(b,to),o=project(b,from)
     poly(c,l.x,l.y+1,m.x,m.y+1,n.x,n.y,o.x,o.y)
    }
-   for(let side of [-1,1])band(11*side,43*side,j%2?'#6e984e':'#719d53')
-   band(-11.3,11.3,'#118f9f');band(-9.1,9.1,j%2?'#e42c35':'#f9f3e7');band(-8.2,8.2,'#f3f3ef');band(-8,8,j%2?'#535563':'#50525f')
+   for(let side of [-1,1])band(11*side,43*side,night?'#112844':j%2?'#6e984e':'#719d53')
+   band(-11.3,11.3,night?'#184666':'#118f9f');band(-9.1,9.1,j%2?'#e42c35':'#f9f3e7');band(-8.2,8.2,'#f3f3ef');band(-8,8,night?['#515f7c','#3d4b67','#2d3950','#3d4b67'][(j%4+4)%4]:j%2?'#535563':'#50525f')
    if(q<4){for(let u=-8;u<8;u++)band(u,u+1,u%2?'#f9f9f9':'#191d24')}
    if(q>35)for(let u of [-3.4,2.8])band(u,u+.63,'#0000000c')
    for(let side of [-1,1]){
@@ -169,16 +188,17 @@ export class Soft{
      let u=project(s,side*(17+4*Math.cos(j*35))),x=u.x,y=u.y
      if(q<220||q>L-242||q>3650&&q<4200){
       let h=(6+7*Math.sin(j*9)**2)*k
-      rect(x-7*k,y-h,k*14,h,'#69768c');rect(x-6*k,y-h,k*13,h*.79,'#243753')
-      for(let f=0;f<6;f++)rect(x-6*k,y-h*(1-f*.13),k*13,k*.47,'#abbfce')
+      rect(x-7*k,y-h,k*14,h,night?'#172444':'#69768c');rect(x-6*k,y-h,k*13,h*.79,'#243753')
+      for(let f=0;f<6;f++)rect(x-6*k,y-h*(1-f*.13),k*13,k*.47,night?(f%3?'#697eed':'#ffcf89'):'#abbfce')
      }else{
       rect(x-.2*k,y-3*k,.4*k,3*k,'#57312e')
-      poly('#165649',x-3*k,y-k,x,y-12*k,x+3*k,y-k)
-      poly('#26745f',x-2.4*k,y-4*k,x,y-12*k,x+.32*k,y-5*k)
+      poly(night?'#0b1724':'#165649',x-3*k,y-k,x,y-12*k,x+3*k,y-k)
+      poly(night?'#152844':'#26745f',x-2.4*k,y-4*k,x,y-12*k,x+.32*k,y-5*k)
      }
      rect(xx-k*.07,yy-6*k,.14*k,k*6,'#283951');rect(xx-k*.77,yy-6*k,1.54*k,k*.25,'#fdedc8')
+     if(night)g.drawImage(this.halo,xx-4*k,yy-10*k,8*k,8*k)
     }
-    poly(j%4<2?'#e31d39':'#182747',xx,yy+1,m.x,m.y+1,m.x,m.y-1.18*m.k,xx,yy-1.18*k)
+    poly(j%4<2?(night?'#ad1c39':'#e31d39'):'#182747',xx,yy+1,m.x,m.y+1,m.x,m.y-1.18*m.k,xx,yy-1.18*k)
     poly('#eff9ff',xx,yy-k,m.x,m.y-m.k,m.x,m.y-1.16*m.k,xx,yy-1.16*k)
    }
    if((Math.floor(q/487)!==Math.floor((q+4)/487)&&q<L-10)||q<4){
