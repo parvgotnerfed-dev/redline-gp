@@ -411,20 +411,20 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
 
 
 
-/* Keep lighting with the circuit, including in the two-column phone layout. */
+/* Keep conditions with the circuit, including in the two-column phone layout. */
 .venue{min-width:0}
 .venue .label{margin:13px 0 6px}
 
 
-[data-pair=night] button{gap:7px}
-[data-pair=night] svg{width:18px;height:18px}
-[data-pair=night] button:first-child svg{color:#ffd77c}
-[data-pair=night] button:last-child svg{color:#bccaff}
-[data-pair=night] button:last-child.on{background:#36467e;box-shadow:inset 0 -2px #94aeff}
+[data-pair=weather] button{gap:7px}
+[data-pair=weather] svg{width:18px;height:18px}
+[data-pair=weather] button:first-child svg{color:#ffd77c}
+[data-pair=weather] button:nth-child(2) svg{color:#bccaff}
+[data-pair=weather] button:nth-child(2).on{background:#36467e;box-shadow:inset 0 -2px #94aeff}
 @container (max-height:860px) and (min-width:540px){
  .setup .venue .label{position:absolute;clip-path:inset(50%)}
- .setup [data-pair=night]{margin-top:6px}
- .setup [data-pair=night] button{padding-block:5px}
+ .setup [data-pair=weather]{margin-top:6px}
+ .setup [data-pair=weather] button{padding-block:5px}
 }
 .circuit,.trackCard{
  --base:#0a1326;
@@ -482,4 +482,26 @@ tr.me{background:#283958;color:#95faff}.best{color:#d7a2ff}
  .setup .setupOptions .label{margin-top:5px}
  .setup .setupOptions .label:first-child{margin-top:0}
  .setup .actions{margin-top:2px}
+}
+
+.venue.wet .circuit{--base:#102434}
+.venue [data-pair=weather] button{gap:5px;padding-inline:4px}
+[data-pair=weather] button:last-child{flex:1.4}
+[data-pair=weather] button:last-child svg{color:#6fe5ff}
+[data-pair=weather] button:last-child.on{background:#15566d;box-shadow:inset 0 -2px #63dcff}
+@container (min-width:540px) and (max-height:860px){
+ .setup [data-pair=weather] button{font-size:14px;gap:3px;padding-inline:2px}
+ .setup [data-pair=weather] svg{width:15px}
+}
+@container (max-width:654px){
+ .setup [data-pair=weather] svg{display:none}
+}
+@container (min-width:540px) and (max-height:470px){
+ .gallery{padding:12px 14px}
+ .gallery h1{font-size:27px;margin-bottom:8px}
+ .tracks{gap:8px}
+ .trackCard{padding:6px 12px}
+ .trackCard .trace{max-height:clamp(46px,calc((100cqh - 162px)/3),90px)}
+ .trackCard .route{gap:1px}
+ .trackCard .route b{font-size:clamp(18px,3cqw,23px)}
 }

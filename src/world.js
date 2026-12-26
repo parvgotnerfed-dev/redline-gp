@@ -1,6 +1,6 @@
 import {width as screenW,height as screenH} from './display.js?v=8'
 import * as T from './vendor.js'
-import {circuit,blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=12'
+import {circuit,blastAge,point,L,track,obstacles,corners,clamp,diff} from './sim.js?v=13'
 import {mesh,flat,steel,vec,box,car,tex,shadow,studio,paints} from './car.js?v=9'
 
 const pi=Math.PI,TAU=pi*2
@@ -105,6 +105,18 @@ function addRearLight(root){
  const light=mesh(root,groundShadow,rearLight,0,.34,2.395)
  light.scale.set(1.46,1.46,1)
 }
+let reflection
+function wetReflection(root){
+ if(!reflection)reflection=flat('white',{...glowOptions,map:tex(64,128,g=>{
+  for(let y=0;y<128;y++){
+   const a=y/128
+   g.fillStyle='rgba(255,38,14,'+((1-a)*(.37+.29*Math.cos(y*5)))+')'
+   g.fillRect(21-6*a+3*Math.sin(y*9),y,22+12*a,1)
+  }
+ })})
+ const patch=mesh(root,groundShadow,reflection,0,.026,3.13)
+ patch.scale.set(.97,1.85,1);patch.rotation.x=-pi/2
+}
 export class View{
  constructor(el){
   this.gl=new T.WebGLRenderer({canvas:el,alpha:true,antialias:true,powerPreference:'high-performance'})
@@ -141,10 +153,10 @@ export class View{
   c.setViewOffset(screenW,screenH,screenW*(narrow||garage?0:-.153),screenH*(narrow?(garage?.056:.145):(garage?.032:-.012)),screenW,screenH)
   this.gl.render(this.scene,c)
  }
- start(cars,image,driverID,split,night=false){
+ start(cars,image,driverID,split,night=false,wet=false){
   const previous=this.cars||[]
   previous.forEach(({root})=>root.removeFromParent())
-  if(this.course!==circuit||this.night!==night){
+  if(this.course!==circuit||this.night!==night||this.wet!==wet){
    // Cars and the shared environment stay alive across circuit changes.
    const resources=new Set()
    this.world?.traverse(o=>{
@@ -154,7 +166,8 @@ export class View{
     if(o.material?.map)resources.add(o.material.map)
    })
    resources.forEach(item=>item.dispose())
-   this.world=createWorld(night)
+   this.world=createWorld(night,wet)
+   this.wet=wet
    this.night=night
    this.course=circuit
   }
@@ -162,7 +175,7 @@ export class View{
    // Reuse clean cars on a rematch. Scorch changes materials and hides
    // meshes, so a burnt car needs a clean instance from the livery cache.
    const detail=split||p.id===driverID,old=previous[i]
-   if(old&&old.night===night&&!old.root.userData.burnt&&old.detail===detail&&old.paint===p.paint&&old.rim===p.rim&&old.image===image){
+   if(old&&old.night===night&&old.wet===wet&&!old.root.userData.burnt&&old.detail===detail&&old.paint===p.paint&&old.rim===p.rim&&old.image===image){
     this.world.add(old.root)
     return old
    }
@@ -173,9 +186,10 @@ export class View{
     if(o.isMesh){o.updateMatrix();o.matrixAutoUpdate=false}
    })
    if(image)fitWheel(near.getObjectByName("steering"),image)
-   if(night)addRearLight(root)
+   if(night||wet)addRearLight(root)
+   if(wet)wetReflection(root)
    root.add(near,far);drop(root,3.72,7.45,.03);this.world.add(root)
-   return {root,near,far,night,detail,paint:p.paint,rim:p.rim,image,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
+   return {root,near,far,night,wet,detail,paint:p.paint,rim:p.rim,image,helmet:near.getObjectByName('pilot'),steering:near.getObjectByName('steering')}
   })
   this.cam.clearViewOffset()
  }
@@ -194,7 +208,11 @@ export class View{
     ? blastAge(a,r.time)<2.45&&(own||d>-4&&d<125)
     : own||(!a.dnf&&!a.done&&d>-10&&d<400)
    if(!root.visible)return
-   place(root,a.s,a.x,.024,Math.atan2(a.vx,Math.max(a.v,19)))
+   const slip=a.slip||0
+   // Under lock the velocity vector can carry the car wider than its nose.
+   const heading=Math.atan2(a.vx,Math.max(a.v,19))*(1-slip*.75)+slip*a.steer*.082
+   place(root,a.s,a.x,.024,heading)
+   if(this.wet)root.rotateX(-.018*(a.pressure||0)*Math.min(1,a.v/15))
    const burnt=a.wreck!=null&&blastAge(a,r.time)>.23
    if(burnt)scorch(root)
    far.visible=d>46;near.visible=!far.visible
@@ -218,7 +236,7 @@ export class View{
   for(let a of r.cars){
    let d=diff(a.s,p.s)
    if(a!==p&&(d<0||d>140))continue
-   if(!a.hit&&a.damage<50)continue
+   if(!a.hit&&a.damage<50&&!(this.wet&&a.v>6))continue
    const e=point(a.s-1.78,a.x),pos=vec(e.x,e.y+.61,e.z).applyMatrix4(c.matrixWorldInverse)
    if(pos.z>-.8)continue
    const k=screenH*c.projectionMatrix.elements[5]/(-2*pos.z)
@@ -251,11 +269,41 @@ function nightSky(g,w,h,random){
   g.lineTo(w,h);g.fillStyle=['#303962','#1d294e','#0d1734'][i];g.fill()
  }
 }
-function createWorld(night){
+function stormSky(g,w,h,random){
+ const f=g.createLinearGradient(0,0,0,h*.55)
+ f.addColorStop(0,'#121e30');f.addColorStop(.68,'#354963')
+ f.addColorStop(.84,'#778fa4');f.addColorStop(.91,'#bfcdd0');f.addColorStop(1,'#718695')
+ g.fillStyle=f;g.fillRect(0,0,w,h)
+ // Tile five octaves of cloud cover across the panorama.
+ for(let i=0;i<5;i++){
+  const c=document.createElement('canvas')
+  c.width=22<<i;c.height=6<<i
+  const a=c.getContext('2d')
+  for(let j=0;j<c.width;j++)for(let k=0;k<c.height;k++){
+   a.fillStyle=random()<.55?'#172b44':'#dde8ec';a.fillRect(j,k,1,1)
+  }
+  g.globalAlpha=.21/(1+i*.72);g.drawImage(c,0,235,w,262)
+ }
+ g.globalAlpha=1
+ for(let i=0;i<3;i++){
+  g.beginPath();g.moveTo(0,h)
+  for(let x=0;x<=w;x+=4)g.lineTo(x,490+i*13+12*Math.sin(x*TAU*11/w+i*5)+7*Math.cos(x*TAU*23/w+i)+random()*4)
+  g.lineTo(w,h);g.fillStyle=['#899ba9','#718793','#576f80'][i];g.fill()
+ }
+}
+function createWorld(night,wet){
+ const salt=circuit.region==='salt',ridge=circuit.region==='ridge'
  let world=new T.Scene()
- lights(world,night);world.fog=night?new T.FogExp2(0x212f59,.0039):new T.FogExp2(0xffe0c1,.00278)
+ lights(world,night);if(wet){
+  world.environmentIntensity=.63
+  world.children[0].color.set(0xd0e4ff)
+  world.children[1].intensity=1.2
+  world.children[2].intensity=1.6
+ }
+ world.fog=wet?new T.FogExp2(0x8ca3b3,.0064):night?new T.FogExp2(0x212f59,.0039):new T.FogExp2(0xffe0c1,.00278)
  let seed=9,random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  let skyMap=tex(3072,1024,(g,w,h)=>{
+  if(wet)return stormSky(g,w,h,random)
   if(night)return nightSky(g,w,h,random)
   let f=g.createLinearGradient(0,0,0,h)
   for(let [n,c] of [[0,'#183783'],[.29,'#287bc8'],[.408,'#83c9f6'],[.464,'#ffe0b9'],[.5,'#ffa884'],[1,'#edb980']])f.addColorStop(n,c)
@@ -277,7 +325,7 @@ function createWorld(night){
  // circuits need a water plane beneath their embankments.
  if(circuit.relief<=2){
   const floor=Math.min(-16,...track.map(p=>p.y-6))
-  const water=mesh(world,new T.PlaneGeometry(6000,6000),flat(night?'#101f40':'#397f94'),700,floor,0)
+  const water=mesh(world,new T.PlaneGeometry(6000,6000),flat(night?'#101f40':salt?'#dfd3be':'#397f94'),700,floor,0)
   water.rotation.x=-pi/2
  }
  let asphalt=tex(1024,1024,(g,w,h)=>{
@@ -288,7 +336,13 @@ function createWorld(night){
   if(night)for(let j=0;j<h;j++)wash[j]=Math.cos(Math.PI*j/h)**4
   for(let i=0;i<a.data.length;i+=4){
    let x=i/4%w/1024,c=74+random()*31-13*(Math.exp(-((x-.42)**2)*186)+Math.exp(-((x-.58)**2)*186))
-   if(night){
+   if(wet){
+    const row=i/4/w|0
+    const smear=Math.sin(row*.039+3*Math.sin(row*.012))*.5+Math.sin(40*x+row*.029)*.5
+    const reflected=Math.exp(-((Math.abs(x-.5)-.278+smear*.009)**2)*2300)
+    const grey=.58*c+9+smear*6+reflected*(22+random()*36)+random()*10
+    a.data[i]=grey*.83;a.data[i+1]=grey;a.data[i+2]=grey*1.11;a.data[i+3]=255
+   }else if(night){
     const pool=wash[(i/4/w)|0],edge=Math.abs(x-.5)*2
     const grey=(c-58)*.71+21+pool*(28+25*edge)
     a.data[i]=grey*.82;a.data[i+1]=grey*.98+3;a.data[i+2]=grey*1.14+10;a.data[i+3]=255
@@ -309,9 +363,13 @@ function createWorld(night){
   }
   let geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx)
+  if(m.isMeshStandardMaterial)geo.computeVertexNormals()
   m.side=T.DoubleSide;mesh(world,geo,m)
  }
- tape(-11.5,11.5,0,0,flat('white',{map:repeat(asphalt)}),night?48:22)
+ const pavement=wet?steel('#c2d2de',.12,.33):flat('white')
+ pavement.map=repeat(asphalt)
+ if(wet)pavement.envMapIntensity=.48
+ tape(-11.5,11.5,0,0,pavement,night?48:22)
  let wall=repeat(tex(1024,100,(g,w,h)=>{
   g.fillStyle='#172338';g.fillRect(0,0,w,h)
   g.fillStyle=night?'#a81b36':'#fa2038';g.fillRect(0,0,520,h)
@@ -329,7 +387,7 @@ function createWorld(night){
   tape(11.25*s,11.25*s,0,1.05,flat('white',{map:wall}),19)
   tape(11.25*s,11.25*s,1.05,3.68,flat('white',{map:fence,transparent:true,depthWrite:false}),5)
   tape(11.25*s,14*s,1.05,1.05,flat(night?'#45608f':'#abb0b4'))
-  tape(11.3*s,47*s,-.1,-1.7,flat(night?'#10273a':'#6c945b'))
+  tape(11.3*s,47*s,-.1,-1.7,flat(night?'#10273a':salt?'#ddd4bb':ridge?'#275741':'#6c945b'))
   tape(47*s,55*s,-1.7,-23,flat(night?'#121d33':'#486263'))
  }
  // Trackside props grouped into instanced batches by material and track section.
@@ -357,25 +415,36 @@ function createWorld(night){
   inst(i,0,6.75,22.4,2.6,1.06,i%2?sign:gantry);inst(i,0,5.42,22.4,.15,1.25,'#ff3141')
  }
  let trees=new T.CylinderGeometry(.05,1,1,8),lamp=flat(night?'#edfbff':'#fff5db')
- const panel=night&&flat('white',{...glowOptions,map:tex(256,192,g=>{
+ const panel=(night||wet)&&flat('white',{...glowOptions,map:tex(256,192,g=>{
   bloom(g,128,96,96,'#8cc2ff')
   g.save();g.translate(128,96);g.scale(1,.18);bloom(g,0,0,128,'#9fcfff');g.restore()
   g.fillStyle='white'
   for(let x=105;x<151;x+=8)for(let y=88;y<104;y+=6)g.fillRect(x,y,7,5)
  })})
- const halo=night&&new T.PlaneGeometry(1,1)
+ const halo=(night||wet)&&new T.PlaneGeometry(1,1)
  for(let i=0;i<L;i+=12)for(let a of [-1,1]){
   let x=17+random()*22,h=4+random()*9
-  if(i>264&&i<L-185&&(i<2340||i>2870)){
+  if(!salt&&i>264&&i<L-185&&(i<2340||i>2870)){
+   if(ridge)h*=1.72
    inst(i,a*x,h*.37-1,h*.26,h,h*.26,random()>.5?'#10453f':'#27604d',trees)
    inst(i,a*x,h*.19-.5,.52,h*.5,.52,'#513735')
   }
-  if(night&&i%48===0&&(i<2340||i>2870)){
+  if(salt&&i%96===0){
+   // Amber distance fins break up the long salt-pan straight.
+   inst(i,15*a,3,.8,7,1.4,'#e65c1a',cube,-a*.19)
+   inst(i,15.6*a,6.1,.85,.46,1.44,lamp,cube,-a*.19)
+  }
+  if(ridge&&i%240===0&&i>320&&(i<2260||i>2900)){
+   inst(i,13*a,7,1.05,16,1.3,'#b74821',cube,.13*a)
+   inst(i,9*a,12,1.05,9,1.3,'#e36529',cube,-.83*a)
+   if(a===1)inst(i,0,14.9,14,1.15,1.3,'#e36529')
+  }
+  if((night||wet)&&i%48===0&&(i<2340||i>2870)){
    inst(i,12*a,5.4,.2,10.8,.2,'#354363')
    inst(i,10.7*a,10.7,2.8,.17,.2,'#53637a')
    inst(i,9.45*a,10.5,2.7,.99,.2,'#323957')
    inst(i-.24,9.45*a,10.5,14,10.5,1,panel,halo)
-  }else if(!night&&i%72===0){
+  }else if(!night&&!wet&&i%72===0){
    inst(i,12*a,5,.17,10,.17,'#384058')
    inst(i,11*a,10,2.35,.175,.19,'#384058')
    inst(i,10*a,9.94,.66,.24,1.9,lamp)
@@ -405,7 +474,7 @@ function createWorld(night){
  })
  let building=flat('white',{map:tower})
  for(let i=0;i<L;i+=35){
-  if(circuit.relief>2||i>850&&i<1650||i>2960&&i<3700||i>4900&&i<5450)continue
+  if(salt||circuit.relief>2||i>850&&i<1650||i>2960&&i<3700||i>4900&&i<5450)continue
   let side=i<550||i>4360?-1:1,h=15+random()*67
   inst(i,side*(65+random()*44),h*.5-17,21+random()*21,h,26,building)
  }
@@ -421,8 +490,8 @@ function createWorld(night){
   inst(s,21,3,12,8,31,building);inst(s,20,7.15,15,.48,31,'#eff5f8')
  }
  const markers=[150,100,50].map(n=>label(n+'','#fff','#141822',222))
- for(let c of corners.filter(c=>c.speed<71))for(let i=0;i<3;i++){
-  let at=c.s-187+50*i
+ for(let c of corners.filter(c=>(wet?c.wetSpeed:c.speed)<71))for(let i=0;i<3;i++){
+  let at=c.s-(wet?247:187)+50*i
   inst(at,-c.side*10.53,2.27,1.78,1.2,.12,markers[i])
  }
  for(let {s,side} of obstacles){

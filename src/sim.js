@@ -11,7 +11,13 @@ export const circuits=[
   barriers:[[250,-1],[855,1],[1480,-1],[2270,1],[3010,-1],[3790,1],[4390,-1],[4980,1],[5680,-1]]},
  {name:'Vela Marina',style:'Technical',relief:.7,accent:'#bc392a',
   controls:[[0,0],[0,-270],[70,-460],[255,-490],[430,-345],[590,-385],[705,-630],[875,-725],[1110,-685],[1170,-550],[1075,-440],[910,-390],[865,-240],[985,-140],[1280,-95],[1425,55],[1400,260],[1260,325],[1100,195],[930,175],[815,325],[865,535],[780,660],[605,665],[510,540],[530,310],[645,105],[565,-20],[395,0],[310,165],[305,445],[165,515],[25,425],[0,235]],
-  barriers:[[195,1],[790,-1],[1245,1],[2130,-1],[2810,1],[3480,-1],[4190,1],[4890,-1],[5620,1],[6250,-1]]}
+  barriers:[[195,1],[790,-1],[1245,1],[2130,-1],[2810,1],[3480,-1],[4190,1],[4890,-1],[5620,1],[6250,-1]]},
+ {name:'Konkan Ridge',style:'Mountain',relief:2.65,accent:'#21806a',region:'ridge',
+  controls:[[0,0],[0,-295],[95,-520],[320,-630],[480,-840],[700,-910],[840,-775],[805,-595],[580,-485],[480,-300],[575,-170],[770,-240],[1020,-455],[1280,-505],[1420,-340],[1360,-150],[1110,-20],[1020,105],[1085,265],[1300,440],[1290,595],[1150,690],[960,635],[790,400],[605,265],[465,375],[480,620],[325,760],[135,710],[5,530],[0,280]],
+  barriers:[[300,1],[1060,-1],[1600,1],[2320,-1],[2990,1],[3600,-1],[4350,1],[5010,-1],[5720,1],[6450,-1]]},
+ {name:'Kutch Run',style:'Flat out',relief:.23,accent:'#c46325',region:'salt',
+  controls:[[0,0],[0,-395],[0,-865],[95,-1110],[320,-1185],[560,-1080],[770,-875],[960,-820],[1400,-820],[1690,-760],[1770,-595],[1650,-420],[1300,-245],[1180,-65],[1270,100],[1470,245],[1450,410],[1280,510],[1080,415],[870,225],[685,235],[465,445],[295,590],[100,550],[0,350]],
+  barriers:[[445,-1],[930,1],[1790,-1],[2320,1],[3060,-1],[3740,1],[4540,-1],[5320,1],[6030,-1]]}
 ]
 export let circuit,L,track,obstacles,corners
 let blockedExit,racingLine
@@ -23,6 +29,11 @@ export function point(s,x=0){
 }
 export const diff=(a,b)=>((a-b)%L+1.5*L)%L-L/2
 export const grip=v=>Math.min(56,20+.0042*v*v),limit=k=>Math.min(TOP,Math.sqrt(20/Math.max(.00001,Math.abs(k)-.0042)),Math.sqrt(56/Math.max(.00001,Math.abs(k))))
+// With standing water the tyre cannot use all of its dry downforce grip.
+// Solve v² |curvature| = available lateral acceleration for the wet apex.
+const wetGrip=v=>Math.min(39,15+.0027*v*v)
+export const wetLimit=k=>Math.min(TOP,Math.sqrt(15/Math.max(.00001,Math.abs(k)-.0027)),Math.sqrt(39/Math.max(.00001,Math.abs(k))))
+export const covered=s=>{const m=(s%L+L)%L;return m>=2340&&m<2872}
 export function selectCircuit(id){
  const next=circuits[id]||circuits[0]
  if(circuit===next)return
@@ -61,7 +72,7 @@ export function selectCircuit(id){
  for(let i=0;i<L;i++){
   let k=Math.abs(at(i).curve)
   if(k<.0045||[-20,-5,5,20].some(j=>Math.abs(at(i+j).curve)>k))continue
-  let c={s:i,side:Math.sign(at(i).curve),speed:limit(k)}
+  let c={s:i,side:Math.sign(at(i).curve),speed:limit(k),wetSpeed:wetLimit(k)}
   if(corners.length&&i-corners.at(-1).s<85){if(c.speed<corners.at(-1).speed)corners.pop();else continue}
   corners.push(c)
  }
@@ -75,10 +86,10 @@ export function selectCircuit(id){
  })
 }
 selectCircuit(0)
-export function ahead(s){
+export function ahead(s,wet=false){
  let v=TOP,d=0,side=0
- for(let j=0;j<240;j+=6){
-  let p=at(Math.round(s+j)),target=limit(p.curve),safe=Math.sqrt(target**2+55*Math.max(0,j-14))
+ for(let j=0;j<(wet?340:240);j+=6){
+  let p=at(Math.round(s+j)),target=wet?wetLimit(p.curve):limit(p.curve),safe=Math.sqrt(target**2+(wet?33:55)*Math.max(0,j-14))
   if(safe<v){v=safe;d=j;side=Math.sign(p.curve)}
  }
  return {v,d,side}
@@ -121,27 +132,28 @@ export function opponents(player,level,paintCount,random=Math.random){
   return rival
  })
 }
-function plan(pace){
+function plan(pace,wet){
  // Work backward from each apex using v² = u² + 2as. A second lap
  // propagates the braking envelope through the start/finish seam.
  const speeds=new Float32Array(L)
- const braking=pace>1.1?31:26
+ const braking=wet?12.5:pace>1.1?31:26
  let v=TOP
  for(let i=2*L-1;i>=0;i--){
   const s=i%L
   // With a barrier on the exit of a tight bend there is no room to
   // run wide. Sacrifice some apex speed to keep the exit clear.
   const safePace=blockedExit[s]?Math.min(pace,1.26):pace
-  v=Math.min(TOP,limit(track[s].curve)*safePace,Math.sqrt(v*v+2*braking))
+  const apex=wet?wetLimit(track[s].curve)*clamp(.96+(safePace-1)*.54,.78,blockedExit[s]?1:1.09):limit(track[s].curve)*safePace
+  v=Math.min(TOP,apex,Math.sqrt(v*v+2*braking))
   speeds[s]=v
  }
- plans.set(pace,speeds)
+ plans.set(wet?-pace:pace,speeds)
  return speeds
 }
-export function ai(p,all,t){
+export function ai(p,all,t,wet=false){
  const pace=p.laps.length&&p.rolling?p.rolling:p.bot,s=Math.round(p.s),index=(s%L+L)%L
- const speeds=plans.get(pace)||plan(pace)
- let target=speeds[(index+6)%L]
+ const speeds=plans.get(wet?-pace:pace)||plan(pace,wet)
+ let target=speeds[(index+(wet?14:6))%L]
  let aim=racingLine[index]+.55*Math.sin(t*.57+pace*96)
  let barrier=0
  for(let o of obstacles){
@@ -178,7 +190,7 @@ export function ai(p,all,t){
  if(barrier&&aim*barrier>1.5)aim=1.5*barrier
  let k=at(Math.round(p.s+3+p.v*.11)).curve,force=k*p.v*p.v
  let a=clamp((clamp(aim,-6.5,6.5)-p.x)*5.6-p.vx*3.2,-18,18)
- return {gas:p.v<target+.1,brake:p.v>target+1,turn:clamp((a+force*.48)/grip(p.v),-1,1)}
+ return {gas:p.v<target+.1,brake:p.v>target+1,turn:clamp((a+force*.48)/(wet?wetGrip(p.v):grip(p.v)),-1,1)}
 }
 // A glancing hit uses closing speed. Bodywork absorbs knocks below 65 km/h.
 // Full-speed barriers take 22 points, walls 18. No speed penalty in the first half.
@@ -189,30 +201,63 @@ function crash(p,scale,time,closing=p.v){
  p.impact=Math.round(cost*power**1.18)
  p.damage=Math.min(100,p.damage+p.impact)
  p.v*=scale;p.hit=.78;p.crashes++
+ if(p.slip)p.slip*=scale
  if(p.damage===100){
   p.dnf=true;p.wreck=time;p.v=p.vx=p.steer=0;p.off=false
  }
 }
 export const blastAge=(p,time)=>p.wreck==null?Infinity:Math.max(0,time-p.wreck)
 export const damageDrag=p=>clamp((p.damage-50)/50,0,1)
-export function move(p,input,dt,time,laps){
+export function move(p,input,dt,time,laps,wet=false){
  if(p.done||p.dnf){p.hit=Math.max(0,p.hit-dt);return}
  const k=at(Math.round(p.s)).curve,old=p.s
  p.hit=Math.max(0,p.hit-dt)
  let {turn,gas,brake}=input
  p.steer+=(turn-p.steer)*(1-Math.exp(-dt*11))
- let v=p.v,load=k*v*v,max=grip(v)
+ let v=p.v,load=k*v*v,max=wet?wetGrip(v):grip(v)
  // Ask human drivers to steer through sweepers. Keep the original
  // support near the grip limit and the AI's calibrated feed-forward.
  const assist=p.bot ? .52 : .40+.12*clamp((Math.abs(load)/max-.5)*2,0,1)
  let correction=clamp(load*assist,-max*.55,max*.55)
  let force=clamp(p.steer*max+correction,-max,max)
+ let damping=2.85+Math.max(0,1-v/20)*6
+ let decel=36
+ if(wet){
+  // Hydraulic pressure rises over a short squeeze. Releasing the pedal
+  // unloads it faster, so brief taps can stay below the lock threshold.
+  const pressure=brake?1:0
+  p.pressure=(p.pressure||0)+(pressure-(p.pressure||0))*(1-Math.exp(-dt*(brake?9:21)))
+  const speed=clamp((v-12)/58,0,1),kerb=clamp((Math.abs(p.x)-7.75)*3,0,1)
+  const drainage=covered(p.s)?1.1:1
+  max*=drainage*(1-.21*kerb)
+  // Longitudinal and lateral forces share the tyre contact patch. Heavy
+  // braking on a loaded wheel makes it lock earlier than in a straight.
+  const demand=p.pressure*(.72+.39*speed+.15*kerb)/drainage
+  const lateral=clamp(Math.abs(force)/max,0,1)
+  const excess=Math.hypot(demand,lateral)-.98
+  const target=clamp(excess*5,0,1)*p.pressure*speed
+  const slip=p.slip||0
+  p.slip=slip+(target-slip)*(1-Math.exp(-dt*(target>slip?12:5.5)))
+  const used=Math.min(.93,demand)
+  const reserve=Math.sqrt(1-used*used)*(1-.55*p.slip)
+  const capacity=max*reserve
+  force=clamp(force*(1-.56*p.slip),-capacity,capacity)
+  damping*=.91-.66*p.slip
+  // A sliding tyre is less effective than one just below lock-up.
+  const traction=Math.min(28,15+.00165*v*v)*drainage*(1-.21*kerb)
+  decel=traction*used*(1-.24*p.slip)+v*v*.00038
+ }
  let sliding=Math.max(0,Math.abs(load)-max)
- p.vx+=dt*(force-load-p.vx*(2.85+Math.max(0,1-v/20)*6))
+ p.vx+=dt*(force-load-p.vx*damping)
  p.vx=clamp(p.vx,-.48*v,.48*v)
  p.x+=dt*p.vx
  p.off=Math.abs(p.x)>WIDTH
- let acc=brake?-36:gas?14.5-10.5*(v/TOP)**1.65:-3.2-v*.033
+ let acc=brake?-decel:gas?14.5-10.5*(v/TOP)**1.65:-3.2-v*.033
+ if(wet){
+  if(gas&&!brake)acc*=.88
+  // Extra rolling resistance from water and the road gradient.
+  acc-=.00013*v*v+9.81*at(Math.round(p.s)).grade
+ }
  let wear=damageDrag(p)
  if(gas&&!brake)acc*=1-.16*wear
  if(p.off)acc-=9+v*.32
@@ -243,7 +288,7 @@ export function move(p,input,dt,time,laps){
 }
 export function tick(r,inputs,dt=STEP){
  let cars=r.cars
- for(let p of cars)move(p,p.bot?ai(p,cars,r.time):inputs[p.id]||{turn:0},dt,r.time,r.laps)
+ for(let p of cars)move(p,p.bot?ai(p,cars,r.time,r.wet):inputs[p.id]||{turn:0},dt,r.time,r.laps,r.wet)
  for(let a of cars)for(let b of cars){
   if(a===b||a.done||b.done||a.dnf||b.dnf)continue
   let gap=diff(b.s,a.s)

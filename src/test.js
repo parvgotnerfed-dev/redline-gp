@@ -1,7 +1,7 @@
 import test from 'node:test'
 import {pack,unpack,Playback,Poses} from './playback.js'
 import assert from 'node:assert/strict'
-import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,levels,opponents} from './sim.js'
+import {L,STEP,point,driver,move,ranking,obstacles,tick,TOP,levels,opponents,selectCircuit,circuits} from './sim.js'
 import {Wheel} from './wheel.js'
 import {Throttle} from './throttle.js'
 
@@ -291,4 +291,68 @@ test('rendering partway through a tick leaves host physics untouched',()=>{
  const middle=poses.render(r,STEP*.5)
  assert.equal(middle.cars[0].s,r.cars[0].s*.5)
  assert.deepEqual(r,copy)
+})
+
+test('wet braking lengthens the stop without adding random sideways motion',()=>{
+ try{
+  selectCircuit(5)
+  function stop(wet,v){
+   const car={...driver('car','Car',0,0),x:0,s:80,v}
+   let peak=0
+   for(let i=0;car.v>0&&i*STEP<10;i++){
+    move(car,{brake:true,turn:0},STEP,i*STEP,1,wet)
+    peak=Math.max(peak,car.slip||0)
+   }
+   assert.equal(car.v,0)
+   assert.equal(car.x,0)
+   return {distance:car.s-80,peak}
+  }
+  const dry=stop(false,83),wet=stop(true,83)
+  assert.ok(wet.distance>dry.distance*1.5)
+  assert.ok(wet.peak>.4)
+  assert.equal(stop(true,40).peak,0)
+ }finally{selectCircuit(0)}
+})
+
+test('locking a loaded tyre reduces steering authority until brake release',()=>{
+ try{
+  selectCircuit(5)
+  const tap={...driver('car','Car',0,0),s:80,x:0,v:83,vx:6},hold={...tap}
+  for(let i=0;i<72;i++){
+   move(tap,{brake:i<10,turn:-.75},STEP,i*STEP,1,true)
+   move(hold,{brake:true,turn:-.75},STEP,i*STEP,1,true)
+  }
+  assert.ok(tap.slip<.05&&hold.slip>.8)
+  assert.ok(hold.x>tap.x+.8)
+  for(let i=72;i<144;i++)move(hold,{turn:0},STEP,i*STEP,1,true)
+  assert.ok(hold.slip<.05&&hold.pressure<.01)
+ }finally{selectCircuit(0)}
+})
+
+test('Monsoon snapshots preserve tyre state and reject invalid pressure or slip',()=>{
+ const grid={...fieldAt(0),wet:true},r={...fieldAt(4),wet:true}
+ r.cars.forEach((p,i)=>Object.assign(p,{pressure:.6*i,slip:.2*i}))
+ const packet=pack(r)
+ assert.deepEqual(unpack(packet,grid),r)
+ for(const bad of [undefined,[],[[0,0],[0,-.1]],[[1.1,1],[0,0]],[[0,NaN],[1,0]]])
+  assert.equal(unpack({...packet,tyres:bad},grid),undefined)
+ assert.ok(!('tyres' in pack(fieldAt(4))))
+})
+
+test('Konkan Ridge and Kutch Run close cleanly and support dry and wet laps',()=>{
+ try{
+  for(const [id,name,length] of [[4,'Konkan Ridge',7146],[5,'Kutch Run',6740]]){
+   selectCircuit(id)
+   assert.equal(circuits[id].name,name)
+   assert.equal(L,length)
+   assert.deepEqual(point(0),point(L))
+   assert.ok(obstacles.length>=9&&obstacles.every(o=>o.s>0&&o.s<L))
+   for(const wet of [false,true]){
+    const p=driver('bot','Racer',0,0,1.59),r={time:0,cars:[p],laps:1,wet}
+    while(!p.done&&!p.dnf&&r.time<160)tick(r,{})
+    assert.ok(p.done>0&&!p.dnf)
+    if(wet)assert.equal(p.crashes,0)
+   }
+  }
+ }finally{selectCircuit(0)}
 })

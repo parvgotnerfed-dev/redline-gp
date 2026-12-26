@@ -1,5 +1,5 @@
 import {width as screenW,height as screenH} from './display.js?v=8'
-import {clamp,blastAge} from './sim.js?v=12'
+import {clamp,blastAge,covered} from './sim.js?v=13'
 
 // A tile of coherent turbulence shared by every exhaust plume. Sampling the
 // tile at rising offsets transports hot gas and soot at different speeds.
@@ -118,21 +118,75 @@ function draw(g,p,t,x,y,k,pilot){
  }
  g.restore()
 }
+// Follow distance travelled, not just elapsed time. Drops move away from
+// the vanishing point as the driver accelerates. Batch strokes by depth.
+const drops=Array.from({length:360},()=>[random(),random(),random(),random()])
+function downpour(g,w,h,p,t,reduced){
+ if(covered(p.s))return
+ const f=sat(p.v/94),travel=p.s/34
+ for(let layer=0;layer<3;layer++){
+  const depth=.42+.31*layer
+  g.beginPath()
+  for(let i=layer;i<(reduced?90:drops.length);i+=3){
+   const [u,v,z,r]=drops[i]
+   const phase=travel*(.66+z*.6)+z
+   const scale=.64+(phase-Math.floor(phase))*.91
+   const fall=v+t*depth*(1+r*.7)
+   const x=w*(.5+(u-.5)*1.6*scale),y=h*(.40+(fall-Math.floor(fall)-.38)*1.54*scale)
+   const length=depth*(.65+r*.7)*(reduced?.45:1)
+   const dx=((x-w*.5)*f*.022-h*.005-p.vx*.18)*length
+   const dy=(h*.023+(y-h*.4)*f*.039)*length
+   g.moveTo(x,y);g.lineTo(x+dx,y+dy)
+  }
+  g.lineWidth=.56+.30*layer;g.strokeStyle=['#d9edff31','#def3ff47','#e3f6ff65'][layer];g.stroke()
+ }
+}
+const mist=document.createElement('canvas')
+mist.width=128;mist.height=80
+{
+ const c=mist.getContext('2d')
+ c.scale(1,.625)
+ const f=c.createRadialGradient(64,64,2,64,64,64)
+ f.addColorStop(0,'#d8efff9c');f.addColorStop(.52,'#cedfed56');f.addColorStop(1,'#cfdeef00')
+ c.fillStyle=f;c.fillRect(0,0,128,128)
+}
+function spray(g,p,t,x,y,k){
+ if(p.v<7||p.done||p.dnf)return
+ const speed=sat((p.v-7)/67),width=1.7+speed*.9
+ g.save()
+ g.globalAlpha=(covered(p.s)?.17:.69)*speed
+ for(let side of [-1,1]){
+  const drift=Math.sin(t*13+side*2)*.08
+  g.drawImage(mist,x+k*(side*(1.15+speed*.3)+drift-width/2),y-k*.55,k*width,k*1.8)
+  g.fillStyle='#f0faff84'
+  for(let i=0;i<18;i++){
+   const a=particles[i],age=(t*3+a.phase)%1
+   const dx=side*(.83+age*(.35+a.y*.84))-age*p.vx*.04
+   const dy=.57+age*(.7+a.z)-age*(1-age)*a.size*1.38
+   g.fillRect(x+k*dx,y+k*dy,Math.max(1,k*.018),Math.max(1,k*.033))
+  }
+ }
+ g.restore()
+}
 export class Effects{
  constructor(canvas){this.el=canvas;this.g=canvas.getContext('2d');this.dirty=false}
  begin(r,scale=1){
-  const active=r.cars.some(p=>p.hit>0||p.damage>=50&&!p.dnf||blastAge(p,r.time)<2.45)
+  const active=r.wet||r.cars.some(p=>p.hit>0||p.damage>=50&&!p.dnf||blastAge(p,r.time)<2.45)
   if(!active&&!this.dirty)return false
-  const g=this.g,c=this.el,ratio=Math.min(1.25,devicePixelRatio)*scale
+  const g=this.g,c=this.el,ratio=Math.min(r.wet?1:1.25,devicePixelRatio)*scale
   const w=Math.round(screenW*ratio),h=Math.round(screenH*ratio)
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,screenW,screenH)
   this.dirty=active;return active
  }
- viewport(r,side,anchors){
+ viewport(r,side,anchors,focus,reduced){
   const g=this.g,w=screenW/(side===null?1:2)
   g.save();g.translate(w*(side||0),0);g.beginPath();g.rect(0,0,w,screenH);g.clip()
-  for(let {p,x,y,k,pilot} of anchors)if(k>1&&x>=-w*.5&&x<w*1.5)draw(g,p,r.time,x,y,k,pilot)
+  for(let {p,x,y,k,pilot} of anchors)if(k>1&&x>=-w*.5&&x<w*1.5){
+   if(r.wet&&!pilot)spray(g,p,r.time,x,y,k)
+   draw(g,p,r.time,x,y,k,pilot)
+  }
+  if(r.wet)downpour(g,w,screenH,focus,r.time,reduced)
   g.restore()
  }
 }

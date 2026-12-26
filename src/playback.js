@@ -1,10 +1,13 @@
-import {clamp,move,point,STEP} from './sim.js?v=12'
+import {clamp,move,point,STEP} from './sim.js?v=13'
 
 // The starting grid already carries names, IDs and liveries. Keep lap history
 // in each update so skipping a congested frame cannot lose a lap or a crash.
 const fields=['s','x','v','vx','steer','hit','crashes','damage','impact','wreck','done','laps','line','off','dnf']
 export function pack(r){
- return {type:'frame',round:r.round,time:r.time,cars:r.cars.map(p=>fields.map(k=>p[k]))}
+ const packet={type:'frame',round:r.round,time:r.time,cars:r.cars.map(p=>fields.map(k=>p[k]))}
+ // Leave dry frames unchanged. Older clients can ignore this extra tuple.
+ if(r.wet)packet.tyres=r.cars.map(p=>[p.pressure||0,p.slip||0])
+ return packet
 }
 export function unpack(m,grid){
  if(m.round!==grid.round||!Number.isFinite(m.time)||!Array.isArray(m.cars)||m.cars.length!==grid.cars.length)return
@@ -14,6 +17,11 @@ export function unpack(m,grid){
   if(!Array.isArray(row)||row.length!==fields.length)return
   fields.forEach((k,j)=>p[k]=row[j])
   if(!Array.isArray(p.laps)||![p.s,p.x,p.v,p.vx,p.steer,p.hit].every(Number.isFinite))return
+  if(grid.wet){
+   const tyres=m.tyres?.[i]
+   if(!Array.isArray(tyres)||tyres.length!==2||!tyres.every(n=>Number.isFinite(n)&&n>=0&&n<=1))return
+   p.pressure=tyres[0];p.slip=tyres[1]
+  }
   cars.push(p)
  }
  return {...grid,time:m.time,cars}
@@ -39,16 +47,20 @@ function sample(a,b,t,lead){
 // Use the same time for every driver's progress, including the camera car.
 // Predict only the local controls and ease them back to the host's path.
 // Never run predicted lap, contact or retirement events on the displayed car.
-function predict(p,prev,input,dt,time,laps){
+function predict(p,prev,input,dt,time,laps,wet){
  if(dt<=0||dt>.1||p.done||p.dnf||p.crashes!==prev.crashes||p.hit>0||Math.abs(p.s-prev.s)>13)return
  const q={...prev,laps:prev.laps.slice()}
- for(let left=dt;left>0;left-=STEP)move(q,input,Math.min(left,STEP),time-left,laps)
+ for(let left=dt;left>0;left-=STEP)move(q,input,Math.min(left,STEP),time-left,laps,wet)
  if(q.crashes!==p.crashes||q.done||q.dnf)return
  const keep=Math.exp(-dt*10)
  p.x+=clamp(q.x-p.x,-.95,.95)*keep
  p.vx=mix(p.vx,q.vx,keep)
  p.v=mix(p.v,q.v,keep)
  p.steer=mix(p.steer,q.steer,keep)
+ if(wet){
+  p.pressure=mix(p.pressure,q.pressure,keep)
+  p.slip=mix(p.slip,q.slip,keep)
+ }
 }
 
 // Use host simulation timestamps, never arrival spacing, to interpolate.
@@ -109,7 +121,7 @@ export class Playback{
    }
    if(p.id===id){
     this.localMotion=Object.assign(this.localMotion||{},p)
-    if(time>0)predict(p,old,input,time-prev.time,time,a.laps)
+    if(time>0)predict(p,old,input,time-prev.time,time,a.laps,a.wet)
    }
    return p
   })

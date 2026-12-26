@@ -3,7 +3,7 @@ import {width as screenW,height as screenH} from './display.js?v=8'
 // The circuit still uses metre-based perspective projection and the full simulation.
 import * as T from './vendor.js'
 import {car,paints,vec} from './car.js?v=9'
-import {circuit,blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=12'
+import {circuit,blastAge,L,point,obstacles,clamp,diff} from './sim.js?v=13'
 const PI=Math.PI,canvas=(w,h)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const textures=new WeakMap()
 export function paintCar(id,angle,rear=false,scale=1,rim=0){
@@ -112,7 +112,7 @@ export class Soft{
   ellipse(g,0,0,w*.5,w*.5,grad);g.restore()
   g.drawImage(img,x-w/2,y-h/2,w,h)
  }
- start(cars,image,driverID,split,night=false){this.night=night;this.rim=image;this.key=null;for(let p of cars)sprite(p.paint,p.rim)}
+ start(cars,image,driverID,split,night=false,wet=false){this.wet=wet;this.night=night;this.rim=image;this.key=null;for(let p of cars)sprite(p.paint,p.rim)}
  render(r,id,pilot,t,shake,side=null,surge=0){
   if(side!==null){
    const w=this.el.width/2,h=this.el.height
@@ -135,9 +135,12 @@ export class Soft{
    g.closePath();g.fill()
   }
   const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
-  const night=this.night
+  const night=this.night,wet=this.wet,salt=circuit.region==='salt'
   const gradient=g.createLinearGradient(0,0,0,horizon*1.17)
-  if(night){
+  if(wet){
+   gradient.addColorStop(0,'#223553');gradient.addColorStop(.63,'#657d91');gradient.addColorStop(.89,'#bdcdd7')
+   rect(0,0,W,H,gradient)
+  }else if(night){
    gradient.addColorStop(0,'#030922');gradient.addColorStop(.60,'#1b3266');gradient.addColorStop(.87,'#806597');gradient.addColorStop(1,'#161e40')
    rect(0,0,W,H,gradient)
    const wrap=x=>(x%W+W)%W
@@ -166,7 +169,7 @@ export class Soft{
    if(burnt&&blastAge(a,r.time)>=2.45)return
    ellipse(g,x,y-w*.032,w*.29,w*.059,'#0b0b18b0')
    g.drawImage(burnt?scorchedSprite():sprite(a.paint,a.rim),x-w*.5,y-w*.68,w,w*.756)
-   if(night&&!burnt)g.drawImage(this.tail,x-w*.12,y-w*.225,w*.24,w*.24)
+   if((night||wet)&&!burnt)g.drawImage(this.tail,x-w*.12,y-w*.225,w*.24,w*.24)
   }
   for(let i=88;i>=-1;i--){
    let start=p.s-distance+1.25,offset=4-((start%4+4)%4),d=i*4+1.25+offset,s=start+i*4+offset,b=s+4
@@ -178,8 +181,9 @@ export class Soft{
     let l=project(s,from),m=project(s,to),n=project(b,to),o=project(b,from)
     poly(c,l.x,l.y+1,m.x,m.y+1,n.x,n.y,o.x,o.y)
    }
-   for(let side of [-1,1])band(11*side,43*side,night?'#112844':j%2?'#6e984e':'#719d53')
-   band(-11.3,11.3,night?'#184666':'#118f9f');band(-9.1,9.1,j%2?'#e42c35':'#f9f3e7');band(-8.2,8.2,'#f3f3ef');band(-8,8,night?['#515f7c','#3d4b67','#2d3950','#3d4b67'][(j%4+4)%4]:j%2?'#535563':'#50525f')
+   for(let side of [-1,1])band(11*side,43*side,night?'#112844':salt?'#dfd4c0':wet?'#25453e':j%2?'#6e984e':'#719d53')
+   band(-11.3,11.3,night?'#184666':'#118f9f');band(-9.1,9.1,j%2?'#e42c35':'#f9f3e7');band(-8.2,8.2,'#f3f3ef');band(-8,8,wet?'#506276':night?['#515f7c','#3d4b67','#2d3950','#3d4b67'][(j%4+4)%4]:j%2?'#535563':'#50525f')
+   if(wet)for(let sign of [-1,1])band(sign*5.7,sign*7,j%3?'#d3ecff23':'#cbeeff42')
    if(q<4){for(let u=-8;u<8;u++)band(u,u+1,u%2?'#f9f9f9':'#191d24')}
    if(q>35)for(let u of [-3.4,2.8])band(u,u+.63,'#0000000c')
    for(let side of [-1,1]){
@@ -190,13 +194,15 @@ export class Soft{
       let h=(6+7*Math.sin(j*9)**2)*k
       rect(x-7*k,y-h,k*14,h,night?'#172444':'#69768c');rect(x-6*k,y-h,k*13,h*.79,'#243753')
       for(let f=0;f<6;f++)rect(x-6*k,y-h*(1-f*.13),k*13,k*.47,night?(f%3?'#697eed':'#ffcf89'):'#abbfce')
+     }else if(salt){
+      if(j%24===0)rect(x-k,y-7*k,1.1*k,7*k,'#ed6f2b')
      }else{
       rect(x-.2*k,y-3*k,.4*k,3*k,'#57312e')
       poly(night?'#0b1724':'#165649',x-3*k,y-k,x,y-12*k,x+3*k,y-k)
       poly(night?'#152844':'#26745f',x-2.4*k,y-4*k,x,y-12*k,x+.32*k,y-5*k)
      }
      rect(xx-k*.07,yy-6*k,.14*k,k*6,'#283951');rect(xx-k*.77,yy-6*k,1.54*k,k*.25,'#fdedc8')
-     if(night)g.drawImage(this.halo,xx-4*k,yy-10*k,8*k,8*k)
+     if(night||wet)g.drawImage(this.halo,xx-4*k,yy-10*k,8*k,8*k)
     }
     poly(j%4<2?(night?'#ad1c39':'#e31d39'):'#182747',xx,yy+1,m.x,m.y+1,m.x,m.y-1.18*m.k,xx,yy-1.18*k)
     poly('#eff9ff',xx,yy-k,m.x,m.y-m.k,m.x,m.y-1.16*m.k,xx,yy-1.16*k)

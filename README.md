@@ -4,7 +4,11 @@
 
 An original single-seater racing game for modern browsers with a WebGL 2 renderer and a simplified software fallback. The 5.842 km Porto Azzurro circuit has elevation changes, chicanes, a covered straight, and nine barrier sites per lap. Race 1, 3, 5 or 8 laps.
 
-Use the arrows to cycle through circuits or tap the track outline to compare all four layouts and lap lengths. Choose **Day** or **Night** below the circuit in race setup. Night races use floodlights, illuminated barriers and red rear lights on every circuit. The host chooses the lighting for the room, including rematches. Your own selection is saved for solo races and rooms you host.
+Use the arrows to cycle through six circuits or tap the outline to compare layouts and lap lengths. Konkan Ridge (7.146 km) links mountain bends and steep elevation changes. Kutch Run (6.740 km) crosses salt flats with a long opening straight.
+
+Choose **Day**, **Night** or **Monsoon** below the circuit. The host sets conditions for the whole room, including rematches. Your selection is saved for solo races and rooms you host. Night races use floodlights, illuminated barriers and red rear lights.
+
+**Monsoon** brings rain, tyre spray and reduced grip on all six circuits. Braking and turning share the tyres’ available grip. Holding the brakes at high speed can lock the wheels, especially while cornering or riding a kerb. Brake earlier on the straight and ease off before turning. If the car slides, release the brake to let the tyres recover. Wet lap records are saved separately for each circuit.
 
 ## Driving
 

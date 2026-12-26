@@ -1,5 +1,5 @@
 // Source recording and licence in README. A second transposed band carries lower harmonics.
-let ctx,out,sample,layers=[],noise,whoosh,other,reflection,on=true
+let ctx,out,sample,layers=[],noise,whoosh,other,reflection,rain,skid,on=true
 const recording=fetch(new URL('../v8.wav',import.meta.url)).then(r=>r.arrayBuffer()).catch(()=>null)
 // Build two independent takes from the recorded engine once per session.
 // Overlap uneven sections, including across the wrap, with equal-power fades.
@@ -37,6 +37,8 @@ export function unlock(enabled){
   let samples=noise.getChannelData(0)
   for(let j=0;j<samples.length;j++)samples[j]=Math.random()*2-1
   whoosh=loop(noise,0,1,1600)
+  rain=loop(noise,0,.83,4100)
+  skid=loop(noise,0,1,1250,.36)
   recording.then(async b=>{
    if(!b)return
    sample=await ctx.decodeAudioData(b)
@@ -68,10 +70,16 @@ export function hit(){
  if(!ctx)return
  let a=loop(noise,.85,1,920);a.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.37);a.node.stop(ctx.currentTime+.4);tone(58,.57,0,.44,'triangle')
 }
-export function engine(p,gas,nearest=100,surge=0,grid=false,metres=0){
+export function engine(p,gas,nearest=100,surge=0,grid=false,metres=0,wet=false){
  let speed=(p?.v||0)*3.6,threshold=[0,87,124,160,199,236,273,307,340],gear=1
  while(gear<8&&speed>threshold[gear])gear++
  const rev=grid&&gas?.72+.028*Math.sin((ctx?.currentTime||0)*39):gear===1?.29+.71*speed/87:.74+.26*(speed-threshold[gear-1])/(threshold[gear]-threshold[gear-1])
+ if(ctx&&rain){
+  const exposed=metres>=2340&&metres<2872 ? .15 : 1
+  const speed=Math.min(1,(p?.v||0)/72)
+  rain.gain.setTargetAtTime(wet&&p&&!p.dnf ? .058*exposed+.095*speed : 0,ctx.currentTime,.12)
+  skid.gain.setTargetAtTime(wet&&p ? (p.slip||0)*.44*speed : 0,ctx.currentTime,.044)
+ }
  if(ctx&&layers.length){
   const set=(a,v,s=.047)=>a.setTargetAtTime(v,ctx.currentTime,s)
   // The recording's strong 860 Hz harmonic sits near 1.15 kHz in eighth.

@@ -2,17 +2,18 @@ import {rims,rimID,wheelFace} from './rims.js?v=9'
 import {skinSVG,skins,cockpitWheel} from './skins.js?v=8'
 import {mobile,layout,rotated,immersive,fullscreen,lockLandscape} from './display.js?v=8'
 import {Throttle} from './throttle.js?v=7'
-import {Soft} from './soft.js?v=14'
-import {View} from './world.js?v=16'
+import {Soft} from './soft.js?v=15'
+import {View} from './world.js?v=17'
 import {Wheel} from './wheel.js?v=7'
 import {paints} from './car.js?v=9'
-import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=12'
-import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=9'
-import {Effects} from './effects.js?v=13'
+import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=13'
+import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=10'
+import {Effects} from './effects.js?v=14'
 import {Room,code} from './net.js?v=11'
-import {Playback,Poses,pack,unpack} from './playback.js?v=5'
+import {Playback,Poses,pack,unpack} from './playback.js?v=6'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
+ rain:'M5 14a4 4 0 0 1 .3-8A6.1 6.1 0 0 1 17 7a3.6 3.6 0 0 1 1.5 7M9 13l-2 5m7-5-3 8m7-4-1 3',
  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 1v2M12 21v2M1 12h2M21 12h2M4 4l1.6 1.6M18.4 18.4 20 20M4 20l1.6-1.6M18.4 5.6 20 4',
  moon:'M20.8 14.5A9.3 9.3 0 0 1 9.5 3.2a9.2 9.2 0 1 0 11.3 11.3Z',
  expand:'M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5',
@@ -34,8 +35,11 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
 const clean=s=>String(s??'').normalize().replace(/[^\p{L}\p{N} _.\-]/gu,'').trim().slice(0,14)||'Driver'
 const format=t=>{let v=Math.max(0,Math.round(t*1000));return Math.floor(v/60000)+':'+String(Math.floor(v/1000)%60).padStart(2,'0')+'.'+String(v%1000).padStart(3,'0')}
-let profile={name:'Driver',pts:0,paint:0,owned:[0,1],rim:0,rims:[0,1],skin:0,wheels:[0,1],cam:0,wheel:false,audio:true,haptic:true,night:false,laps:3,difficulty:1,best:0}
+let profile={name:'Driver',pts:0,paint:0,owned:[0,1],rim:0,rims:[0,1],skin:0,wheels:[0,1],cam:0,wheel:false,audio:true,haptic:true,weather:0,laps:3,difficulty:1,best:0}
 try{Object.assign(profile,JSON.parse(localStorage.getItem('rgp-v1')||'{}'))}catch{}
+if(profile.night===true)profile.weather=1
+delete profile.night
+if(![0,1,2].includes(profile.weather))profile.weather=0
 // Older saves wrote the default false even when steering was never selected.
 if(mobile&&!profile.steeringChosen)profile.wheel=true
 profile.name=clean(profile.name)
@@ -162,7 +166,7 @@ function bindPairs(){
   if(k==='wheel')profile.steeringChosen=true
   row.querySelectorAll('button').forEach(a=>a.classList.toggle('on',a===b));save();unlock(profile.audio)
   if(k==='wheel')syncSteering()
-  if(k==='night')showLighting()
+  if(k==='weather')showWeather()
   if(k==='laps'&&$('distance'))$('distance').textContent=distance()
  }))
 }
@@ -186,10 +190,10 @@ const lapLabel=n=>n+(n===1?' lap':' laps')
 const distance=()=>lapLabel(profile.laps)+' · '+(L*profile.laps/1000).toFixed(2)+' km'
 const lengths=()=>pair('laps','Race distance',['1 lap','3 laps','5 laps','8 laps'],[1,3,5,8])
 const routeID=()=>circuits.indexOf(circuit)
-const recordKey=()=>routeID()?'best'+routeID():'best'
+const recordKey=()=>r?.wet?'wetBest'+routeID():routeID()?'best'+routeID():'best'
 // Build previews from the same metre samples as the race. The gallery is
 // only opened during setup, and always restores the active circuit.
-const previews=new Map(),routeColors=['#63dfff','#49e2ba','#c094ff','#ff8069']
+const previews=new Map(),routeColors=['#63dfff','#49e2ba','#c094ff','#ff8069','#a9e879','#ffc262']
 function previewRoute(id){
  if(previews.has(id))return previews.get(id)
  const current=routeID()
@@ -214,16 +218,19 @@ function previewRoute(id){
 const number=i=>String(i+1).padStart(2,'0')
 function picker(){
  useRoute(profile.route)
- const lighting=pair('night','Time of day',[icon('sun')+' Day',icon('moon')+' Night'])
- return '<div class="venue"><div class="circuit"><button id="prevRoute" aria-label="Previous circuit">'+icon('left')+'</button><button id="route" aria-label="Choose circuit" aria-haspopup="dialog"></button><button id="nextRoute" aria-label="Next circuit">'+icon('right')+'</button></div>'+lighting+'</div>'
+ const weather=pair('weather','Conditions',[icon('sun')+' Day',icon('moon')+' Night',icon('rain')+' Monsoon'])
+ return '<div class="venue"><div class="circuit"><button id="prevRoute" aria-label="Previous circuit">'+icon('left')+'</button><button id="route" aria-label="Choose circuit" aria-haspopup="dialog"></button><button id="nextRoute" aria-label="Next circuit">'+icon('right')+'</button></div>'+weather+'</div>'
 }
-function showLighting(){
+function showWeather(){
  const picker=overlay.querySelector('.venue')
- picker.classList.toggle('night',profile.night)
- for(const el of picker.querySelectorAll('[data-pair=night] button'))el.setAttribute('aria-pressed',String(el.classList.contains('on')))
+ picker.classList.toggle('night',profile.weather===1)
+ picker.classList.toggle('wet',profile.weather===2)
+ const hint=$('raceHint')
+ if(hint)hint.textContent=profile.weather===2?'Brake early in a straight line. Ease off before turning to let the tyres grip again.':'Brake before turns and follow the yellow arrows. The car icon turns red at critical damage.'
+ for(const el of picker.querySelectorAll('[data-pair=weather] button'))el.setAttribute('aria-pressed',String(el.classList.contains('on')))
 }
 function bindRoute(){
- showLighting()
+ showWeather()
  const control=$('route')
  function refresh(){
   const i=routeID()
@@ -260,7 +267,7 @@ function bindRoute(){
 }
 function solo(){
  immersive()
- panel('Grand Prix','Race setup',picker()+'<div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted">Brake before turns and follow the yellow arrows. The car icon drains from the top as you take damage. Red means critical.</p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
+ panel('Grand Prix','Race setup',picker()+'<div class="setupOptions">'+steering()+pair('difficulty','Difficulty',levels.map(l=>l.name))+lengths()+'</div><p class="muted" id="raceHint"></p><div class="actions">'+btn('go','Start race '+icon('right'))+'</div>',close,'setup')
  bindRoute();bindPairs()
  click('go',()=>{
   const cars=[{...driver('you',profile.name,profile.paint,0),rim:profile.rim}]
@@ -270,7 +277,7 @@ function solo(){
 }
 function friends(key=''){
  if(key instanceof Event)immersive()
- panel('Multiplayer','Race with friends','<p>2–6 drivers · The host chooses the circuit, time of day and distance.</p>'+picker()+'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
+ panel('Multiplayer','Race with friends','<p>2–6 drivers · The host chooses the circuit, conditions and distance.</p>'+picker()+'<label class="label" for="name">Driver name</label><input id="name" maxlength="14">'+steering()+lengths()+'<div class="actions">'+btn('host','Create room')+'</div><div class="label">Or enter a room code</div><div class="row"><input id="code" maxlength="5" placeholder="ABCDE">'+btn('join','Join','secondary')+'</div><div class="label">On one keyboard</div>'+btn('split','Split-screen · 2 players','secondary'))
  $('name').value=profile.name;$('code').value=typeof key==='string'?key:''
  bindRoute();bindPairs()
  function join(host,auto=false){
@@ -311,11 +318,11 @@ function exit(){
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=false
  hud.hidden=true;home()
 }
-function roster(night=profile.night){
+function roster(night=profile.weather===1,wet=profile.weather===2){
  clearTimeout(waitingTimer)
  let is=room.host
- room.joined=true; if(is)room.send({type:'lobby',players,route:routeID(),laps:profile.laps,night})
- panel(circuit.name+(night?' · Night · ':' · Day · ')+lapLabel(profile.laps),'Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
+ room.joined=true; if(is)room.send({type:'lobby',players,route:routeID(),laps:profile.laps,night,wet})
+ panel(circuit.name+(wet?' · Monsoon · ':night?' · Night · ':' · Day · ')+lapLabel(profile.laps),'Starting grid','<div class="row"><strong class="room">'+room.key+'</strong>'+btn('copy',icon('copy')+' Invite','secondary')+'</div>'+players.map((p,i)=>'<div class="row"><b style="color:'+paints[p.paint][2]+'">#'+paints[p.paint][1]+'</b><div>'+clean(p.name)+(p.id===myID?' (you)':'')+'</div><span class="label">'+(i?'Driver':'Host')+'</span></div>').join('')+'<p class="muted">Keep the host tab open throughout the race. Direct connections may be blocked on some networks.</p><div class="actions">'+btn('leave','Leave','secondary')+(is?btn('launch','Start race','primary',players.length<2):'<span>Waiting for host…</span>')+'</div>',exit)
  click('copy',async()=>{
   let link=new URL(location.href);link.searchParams.set('room',room.key)
   try{await navigator.clipboard.writeText(link.href);notify('Invite link copied')}catch{notify('Share code '+room.key)}
@@ -400,7 +407,7 @@ function receive(m,id,wire){
   if(m.type==='lobby'&&!r&&Array.isArray(m.players)&&[1,3,5,8].includes(m.laps)){
    room.joined=true
    useRoute(m.route)
-   players=m.players.slice(0,6).map(a=>({...a,rim:rimID(a.rim),paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster(m.night===true)
+   players=m.players.slice(0,6).map(a=>({...a,rim:rimID(a.rim),paint:Number.isInteger(a.paint)&&paints[a.paint]?a.paint:0}));profile.laps=m.laps;roster(m.night===true,m.wet===true)
   }
   if(m.type==='votes'&&mode==='results'&&m.round===r.round&&Array.isArray(m.ids)&&Array.isArray(m.ready)){
    players=players.filter(a=>m.ids.includes(a.id))
@@ -493,10 +500,11 @@ function adaptResolution(dt){
 function gridClock(){
  // Host chooses the hold once so every driver gets the same lights out.
  const hold=.8+Math.random()*.95
- return {time:-4.45-hold,hold,route:routeID(),night:profile.night===true}
+ return {time:-4.45-hold,hold,route:routeID(),night:profile.weather===1,wet:profile.weather===2}
 }
 function start(race){
  useRoute(race.route)
+ if(race.wet)for(const car of race.cars){car.slip=0;car.pressure=0}
  if(!room)immersive()
  ready.clear();watchID=null;setSpectator(null);clearTimeout(signalTimer)
  syncSteering();nextHUD=nextMap=sampleTime=sampleFrames=fastWindows=0
@@ -505,7 +513,7 @@ function start(race){
  for(let id of ['bar','menu','studio','fade'])$(id).hidden=true
  hud.hidden=false;$('edge').style.opacity=0;$('signal').textContent='';$('advice').hidden=true
  $('lights').hidden=false;$('lights').innerHTML='<i></i>'.repeat(5)
- view.start(r.cars,cockpitWheel(profile.skin),myID,split,r.night===true);last=performance.now();unlock(profile.audio)
+ view.start(r.cars,cockpitWheel(profile.skin),myID,split,r.night===true,r.wet===true);last=performance.now();unlock(profile.audio)
  playback=room&&!room.host?new Playback(r,last):null
  poses=playback?null:new Poses(r)
 }
@@ -552,11 +560,12 @@ function condition(a,id){
 function splitInfo(a,i,order,watching){
  let el=$('local'+i),speed=Math.round(a.v*3.6),alert=''
  let o=obstacles.find(o=>diff(o.s,a.s)>0&&diff(o.s,a.s)<Math.max(110,a.v*2.7)&&a.x*o.side>1.2)
- let safe=ahead(a.s).v
+ let safe=ahead(a.s,r.wet).v
  if(watching)alert='OUT · SPECTATING'
  else if(a.dnf)alert='OUT · DNF'
  else if(a.done)alert='FINISH '+format(a.done)
  else if(a.hit>.2)alert='IMPACT'
+ else if(a.slip>.42)alert='SKID · EASE OFF'
  else if(a.off)alert='OFF TRACK'
  else if(a.v>safe-4&&safe<93)alert='BRAKE'
  else if(o)alert=o.side>0?'◀ KEEP LEFT':'KEEP RIGHT ▶'
@@ -604,7 +613,7 @@ function showRace(now,focus=local()){
   let shake=burn?Math.max(0,1.3-age*2.2):p.hit
   const surge=reduceMotion.matches||alternate||(!split&&p!==local())?0:throttle[side??0].value
   view.render(frame,p.id,!burn&&(alternate?!profile.cam:profile.cam),now/1000,shake,side,surge)
-  if(active)effects.viewport(frame,side,view.anchors||[])
+  if(active)effects.viewport(frame,side,view.anchors||[],p,reduceMotion.matches)
  }
  if(split){
   const order=ranking(r)
@@ -675,7 +684,7 @@ function advance(dt,now){
  let near=Math.min(...r.cars.filter(a=>a!==soundCar&&racing(a)).map(a=>Math.abs(diff(a.s,soundCar.s))))
  const surge=throttle[0].update(dt,r.time>0?p:null,u)
  if(split)throttle[1].update(dt,r.time>0?r.cars[1]:null,inputs.second)
- let {gear,rev}=engine(racing(soundCar)?soundCar:null,soundCar===p&&u.gas&&!u.brake,near,soundCar===p?surge:0,r.time<0,soundCar.s%L)
+ let {gear,rev}=engine(racing(soundCar)?soundCar:null,soundCar===p&&u.gas&&!u.brake,near,soundCar===p?surge:0,r.time<0,soundCar.s%L,r.wet)
  for(let car of r.cars){
   if(car.wreck==null||exploded.has(car.id))continue
   exploded.add(car.id)
@@ -713,13 +722,15 @@ function updateHUD(p,order,gear,rev,now){
  else if(r.time<0)advice=profile.wheel||coarse.matches?'HOLD GAS TO LAUNCH':'HOLD ↑ OR W TO LAUNCH'
  else{
   let o=obstacles.find(o=>diff(o.s,p.s)>-2&&diff(o.s,p.s)<Math.max(112,p.v*2.7))
-  let corner=corners.find(c=>diff(c.s,p.s)>-8&&diff(c.s,p.s)<Math.max(130,p.v*3.3)&&c.speed<90)
-  let safe=ahead(p.s).v
-  if(p.off){advice='OFF TRACK';color='#ff9274'}
-  else if(p.v>safe-4&&safe<93){advice='BRAKE   '+(corner?(corner.side>0?'↱ ':'↰ ')+Math.round(corner.speed*3.6):'');color='#ff5858'}
+  let corner=corners.find(c=>diff(c.s,p.s)>-8&&diff(c.s,p.s)<Math.max(130,p.v*(r.wet?4.3:3.3))&&(r.wet?c.wetSpeed:c.speed)<90)
+  const target=corner&&Math.round((r.wet?corner.wetSpeed:corner.speed)*3.6)
+  let safe=ahead(p.s,r.wet).v
+  if(p.slip>.42){advice='SKID · EASE OFF';color='#ffbd70'}
+  else if(p.off){advice='OFF TRACK';color='#ff9274'}
+  else if(p.v>safe-4&&safe<93){advice='BRAKE   '+(corner?(corner.side>0?'↱ ':'↰ ')+target:'');color='#ff5858'}
   else if(o&&p.x*o.side>1.2){advice=(o.side>0?'◀ KEEP LEFT':'KEEP RIGHT ▶');color='#ffce4f'}
   else if(p.damage>=76&&Math.floor(r.time)%6===0){advice='CRITICAL DAMAGE';color='#ff8466'}
-  else if(corner){advice=(corner.side>0?'↱  ':'↰  ')+Math.max(0,Math.floor(diff(corner.s,p.s)/5)*5)+' m  ·  '+Math.round(corner.speed*3.6)+' KM/H';color='#fcf4b4'}
+  else if(corner){advice=(corner.side>0?'↱  ':'↰  ')+Math.max(0,Math.floor(diff(corner.s,p.s)/5)*5)+' m  ·  '+target+' KM/H';color='#fcf4b4'}
  }
  if($('advice').hidden===!!advice)$('advice').hidden=!advice
  label('advice',advice);$('advice').style.color=color
