@@ -9,8 +9,8 @@ import {paints} from './car.js?v=9'
 import {circuit,circuits,selectCircuit,levels,opponents,blastAge,driver,tick,clamp,L,track,point,diff,ranking,STEP,corners,obstacles,ahead} from './sim.js?v=11'
 import {gridSignal,resultTap,victory,tone,engine,hit,unlock,explosion} from './audio.js?v=8'
 import {Effects} from './effects.js?v=12'
-import {Room,code} from './net.js?v=10'
-import {Playback,Poses,pack,unpack} from './playback.js?v=3'
+import {Room,code} from './net.js?v=11'
+import {Playback,Poses,pack,unpack} from './playback.js?v=4'
 const $=id=>document.getElementById(id),ui=$('menu'),overlay=$('overlay'),hud=$('hud')
 const icons={
  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 10q10-3 20 0M3 12q7 0 7 10M21 12q-7 0-7 10M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -234,6 +234,7 @@ function friends(key=''){
   click('cancel',friends);click('local',startSplit)
  })
  click('host',()=>join(true));click('join',()=>join(false))
+ if(typeof key==='string'&&/^[A-Z0-9]{5}$/i.test(key))return join(false)
  $('code').onkeydown=e=>{if(e.key==='Enter')join(false)}
 }
 function startSplit(){
@@ -568,7 +569,7 @@ function advance(dt,now){
   // Button edges go out on the next paint. Limit continuous thumb motion
   // to 60 Hz, with a heartbeat to keep held controls alive.
   const edge=!sent||sent.gas!==u.gas||sent.brake!==u.brake||(!sent.turn!==!u.turn)||sent.turn*u.turn<0
-  if(racing(local())&&(edge||now-stamp>=100||sent.turn!==u.turn&&now-stamp>=16)){
+  if(racing(local())&&(edge||now-stamp>=40||sent.turn!==u.turn&&now-stamp>=16)){
    room.send({type:'input',round:r.round,...u})
    stamp=now;sent=u
   }

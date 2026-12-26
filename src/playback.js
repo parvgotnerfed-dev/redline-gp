@@ -54,7 +54,7 @@ function predict(p,prev,input,dt,time,laps){
 // Use host simulation timestamps, never arrival spacing, to interpolate.
 // The fastest recent delivery anchors the clock. Slew gently as latency
 // changes, coast for at most 100 ms on a gap, then wait for fresh data.
-const DELAY=.08,MAX_LEAD=.10
+const DELAY=.055,MAX_LEAD=.12
 export class Playback{
  constructor(grid,now){
   this.grid=grid
@@ -62,6 +62,7 @@ export class Playback{
   this.offset=grid.time-now/1000
   this.last=now
   this.delay=DELAY;this.jitter=0;this.lastOffset=this.offset
+  this.started=false
   this.current=grid
  }
  push(frame,now){
@@ -83,6 +84,8 @@ export class Playback{
  read(now,dt,id,input){
   const q=this.queue,prev=this.current,last=q.at(-1)
   const target=now/1000+this.offset-this.delay
+  if(!this.started&&target<prev.time)return prev
+  this.started=true
   const delta=target-(prev.time+dt)
   let time=prev.time+dt+clamp(delta*dt*4,-dt*.32,dt*.18)
   if(delta>.55||dt>.25)time=target
@@ -92,6 +95,14 @@ export class Playback{
   const cars=a.cars.map((car,i)=>{
    const p=sample(car,b?.cars[i],t,time-a.time)
    const old=prev.cars[i]
+   // Ease corrections after coasting across a gap, without reversing travel.
+   if(!p.done&&!p.dnf&&p.crashes===old.crashes&&time>0&&dt<.1){
+    const expected=sample(old,null,0,time-prev.time)
+    if(Math.abs(p.s-expected.s)<4){
+     p.s=Math.max(old.s,mix(expected.s,p.s,1-Math.exp(-dt*22)))
+     if(p.id!==id&&Math.abs(p.x-expected.x)<1.5)p.x=mix(expected.x,p.x,1-Math.exp(-dt*25))
+    }
+   }
    if(time>0&&p.id===id)predict(p,old,input,time-prev.time,time,a.laps)
    return p
   })
